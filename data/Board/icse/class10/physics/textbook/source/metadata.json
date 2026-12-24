@@ -1,105 +1,5 @@
 [
     {
-        "document_id": "DOC000063",
-        "file": "physics_textbook10.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook10.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
-        "document_id": "DOC000064",
-        "file": "physics_textbook11.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook11.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
-        "document_id": "DOC000065",
-        "file": "physics_textbook12.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook12.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
-        "document_id": "DOC000066",
-        "file": "physics_textbook3.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook3.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
-        "document_id": "DOC000067",
-        "file": "physics_textbook4.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook4.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
-        "document_id": "DOC000068",
-        "file": "physics_textbook5.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook5.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
-        "document_id": "DOC000069",
-        "file": "physics_textbook6.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook6.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
-        "document_id": "DOC000070",
-        "file": "physics_textbook7.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook7.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
-        "document_id": "DOC000071",
-        "file": "physics_textbook8.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook8.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
-        "document_id": "DOC000072",
-        "file": "physics_textbook9.pdf",
-        "path": "Board/icse/class10/physics/textbook/source/physics_textbook9.pdf",
-        "board": "ICSE",
-        "grade": "10",
-        "subject": "Physics",
-        "source_type": "textbook",
-        "status": "RAW"
-    },
-    {
         "document_id": "DOC000073",
         "file": "physics_textbook.pdf",
         "path": "Board/icse/class10/physics/textbook/source/physics_textbook.pdf",
@@ -107,7 +7,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "textbook",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000074",
@@ -117,7 +17,37 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "textbook",
-        "status": "RAW"
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000063",
+        "file": "physics_textbook10.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook10.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000064",
+        "file": "physics_textbook11.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook11.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000065",
+        "file": "physics_textbook12.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook12.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000075",
@@ -127,6 +57,76 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "textbook",
-        "status": "RAW"
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000066",
+        "file": "physics_textbook3.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook3.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000067",
+        "file": "physics_textbook4.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook4.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000068",
+        "file": "physics_textbook5.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook5.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000069",
+        "file": "physics_textbook6.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook6.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000070",
+        "file": "physics_textbook7.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook7.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000071",
+        "file": "physics_textbook8.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook8.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
+    },
+    {
+        "document_id": "DOC000072",
+        "file": "physics_textbook9.pdf",
+        "path": "Board/icse/class10/physics/textbook/source/physics_textbook9.pdf",
+        "board": "ICSE",
+        "grade": "10",
+        "subject": "Physics",
+        "source_type": "textbook",
+        "status": "OCR_DONE"
     }
 ]

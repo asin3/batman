@@ -27,13 +27,7 @@ PILOT_MODE = True
 
 PILOT_DOCUMENTS = [
 
-    # Physics
-    "DOC000067",
-
-    # Chemistry
-    "DOC000025",
-
-    # Biology
-    "DOC000013",
+    # Maths — Algebra pilot
+    "DOC000097",
 
 ]

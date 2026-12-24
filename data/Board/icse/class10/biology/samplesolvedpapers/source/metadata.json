@@ -7,7 +7,14 @@
         "grade": "10",
         "subject": "Biology",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "INDEXED",
+        "processing": {
+            "engine": "rapidocr",
+            "status": "completed",
+            "updated_at": "2026-12-24T19:20:15Z",
+            "artifact_folder": "../staging/DOC000001",
+            "processed_at": "2026-12-24T19:20:15Z"
+        }
     },
     {
         "document_id": "DOC000002",
@@ -17,7 +24,14 @@
         "grade": "10",
         "subject": "Biology",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "INDEXED",
+        "processing": {
+            "engine": "rapidocr",
+            "status": "completed",
+            "updated_at": "2026-12-24T19:24:39Z",
+            "artifact_folder": "../staging/DOC000002",
+            "processed_at": "2026-12-24T19:24:39Z"
+        }
     },
     {
         "document_id": "DOC000003",
@@ -27,7 +41,14 @@
         "grade": "10",
         "subject": "Biology",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "INDEXED",
+        "processing": {
+            "engine": "rapidocr",
+            "status": "completed",
+            "updated_at": "2026-12-24T19:28:14Z",
+            "artifact_folder": "../staging/DOC000003",
+            "processed_at": "2026-12-24T19:28:14Z"
+        }
     },
     {
         "document_id": "DOC000004",
@@ -37,7 +58,14 @@
         "grade": "10",
         "subject": "Biology",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "INDEXED",
+        "processing": {
+            "engine": "rapidocr",
+            "status": "completed",
+            "updated_at": "2026-12-24T19:30:34Z",
+            "artifact_folder": "../staging/DOC000004",
+            "processed_at": "2026-12-24T19:30:34Z"
+        }
     },
     {
         "document_id": "DOC000005",
@@ -47,6 +75,13 @@
         "grade": "10",
         "subject": "Biology",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "INDEXED",
+        "processing": {
+            "engine": "rapidocr",
+            "status": "completed",
+            "updated_at": "2026-12-24T19:32:59Z",
+            "artifact_folder": "../staging/DOC000005",
+            "processed_at": "2026-12-24T19:32:59Z"
+        }
     }
 ]

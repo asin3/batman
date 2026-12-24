@@ -7,7 +7,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000036",
@@ -17,7 +17,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000037",
@@ -27,7 +27,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000038",
@@ -37,7 +37,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000039",
@@ -47,7 +47,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000040",
@@ -57,7 +57,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000041",
@@ -67,7 +67,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000042",
@@ -77,7 +77,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000043",
@@ -87,7 +87,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000044",
@@ -97,7 +97,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000045",
@@ -107,7 +107,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000046",
@@ -117,7 +117,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000047",
@@ -127,7 +127,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000048",
@@ -137,7 +137,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000049",
@@ -147,7 +147,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000050",
@@ -157,7 +157,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000051",
@@ -167,6 +167,6 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "pyq",
-        "status": "RAW"
+        "status": "OCR_DONE"
     }
 ]

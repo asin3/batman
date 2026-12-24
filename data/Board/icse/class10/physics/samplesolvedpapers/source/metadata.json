@@ -7,7 +7,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000053",
@@ -17,7 +17,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000054",
@@ -27,7 +27,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000055",
@@ -37,7 +37,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000056",
@@ -47,7 +47,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000057",
@@ -57,7 +57,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000058",
@@ -67,7 +67,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000059",
@@ -77,7 +77,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000060",
@@ -87,7 +87,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000061",
@@ -97,7 +97,7 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     },
     {
         "document_id": "DOC000062",
@@ -107,6 +107,6 @@
         "grade": "10",
         "subject": "Physics",
         "source_type": "samplesolvedpapers",
-        "status": "RAW"
+        "status": "OCR_DONE"
     }
 ]

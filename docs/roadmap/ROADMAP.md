@@ -10,7 +10,7 @@ Phase 2
 ✔ Quiz
 
 Phase 2.4A
-Knowledge Foundation Hardening
+Knowledge Foundation Hardening — implementation complete; M1–M6 validation: PARTIAL PASS
 
 Phase 2.5
 Knowledge Governance

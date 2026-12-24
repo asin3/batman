@@ -61,3 +61,14 @@ src/tests
 # Logs
 *.log
 .aider*
+
+# Local development and working files
+.venv312/
+tmp/
+.scanned/
+scanned/
+reports/
+
+# Temporary source backups - retain locally, exclude from Git
+*.backup
+*.pre_*

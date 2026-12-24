@@ -1,289 +1,181 @@
-"""
-============================================================
-
-Batman Student
-
-CPS-003C.1
-
-Semantic Chunk Builder
-
-Purpose
-
-Read document.md from staged artifacts and
-produce Batman semantic chunks.
-
-Current Stage
-
-• Read metadata
-• Read markdown
-• Detect headings
-• Create semantic chunks
-• Save chunks.json
-
-============================================================
-"""
 import json
-
-import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
 from src.knowledge.document_adapter import (
-    load_document,
-    get_content_texts,
+    load_document as load_docling,
+    get_content_texts as get_docling_texts,
+)
+from src.knowledge.rapidocr_document_adapter import (
+    load_document as load_rapidocr,
+    get_content_texts as get_rapidocr_texts,
 )
 
-STAGING_FOLDER = (
-    PROJECT_ROOT
-    / "data"
-    / "Board"
-    / "icse"
-    / "class10"
-    / "biology"
-    / "textbook"
-    / "staging"
-    / "DOC000013"
-)
 
-DOCUMENT_JSON = STAGING_FOLDER / "document.json"
+RAPIDOCR_MAX_CHUNK_LENGTH = 1800
 
-OUTPUT_FILE = STAGING_FOLDER / "chunks.json"
 
-print()
-print("=" * 60)
-print("SEMANTIC CHUNK BUILDER")
-print("=" * 60)
-
-#markdown = MARKDOWN_FILE.read_text(
-#    encoding="utf-8"
-#)
-
-#lines = markdown.splitlines()
-
-document = load_document(
-    DOCUMENT_JSON
-)
-
-lines = get_content_texts(
-    document
-)
-
-# ---------------------------------------------------------
-# BATMAN CHUNK
-# ---------------------------------------------------------
-
-def create_chunk(
-
-    chunk_id,
-
-    heading,
-
-    content,
-
-    page,
-
-    label,
-
-    parent,
-
-    children,
-
-    source_objects
-):
-
+def create_chunk(chunk_id, heading, content, page, label,
+                 parent, children, source_objects):
     return {
-
         "id": chunk_id,
-
         "heading": heading,
-
         "content": content,
-
         "page": page,
-
         "label": label,
-
         "parent": parent,
-
         "children": children,
-
         "source_objects": source_objects,
-
         "figure_refs": [],
-
-        "table_refs": []
-
+        "table_refs": [],
     }
 
-chunks = []
 
-#current_heading = "Document"
+def _build_rapidocr_chunks(lines, max_content_length):
+    chunks = []
+    current_heading = "Document"
+    current_page = None
+    buffer = []
+    source_buffer = []
 
-#buffer = []
+    def flush():
+        nonlocal buffer, source_buffer
 
-#for line in lines:
+        if not buffer:
+            return
 
-#    text = line["text"].strip()
+        chunks.append(create_chunk(
+            f"CHUNK{len(chunks) + 1:06d}",
+            current_heading,
+            "\n".join(buffer),
+            current_page,
+            "text",
+            None,
+            [],
+            source_buffer.copy()
+        ))
 
-#    if not text:
-#        continue
+        buffer = []
+        source_buffer = []
 
-#    if text.startswith("#"):
+    for item in lines:
+        text = (item.get("text") or "").strip()
 
-#        if buffer:
+        if not text:
+            continue
 
-#            chunks.append({
+        page = item.get("page")
 
-#                "heading": current_heading,
+        if current_page is None:
+            current_page = page
 
-#                "content": "\n".join(buffer)
+        if page != current_page:
+            flush()
+            current_page = page
+            current_heading = "Document"
 
-#            })
+        if item.get("label") == "section_header":
+            flush()
+            current_heading = text
 
-#           buffer = []
+        projected_length = (
+            sum(len(part) for part in buffer)
+            + max(0, len(buffer) - 1)
+            + len(text)
+            + (1 if buffer else 0)
+        )
 
-#        current_heading = text.lstrip("#").strip()
+        if buffer and projected_length > max_content_length:
+            flush()
 
-#    else:
+        buffer.append(text)
 
-#        buffer.append(text)
+        if item.get("id") is not None:
+            source_buffer.append(item["id"])
 
-#if buffer:
+    flush()
+    return chunks
 
-#    chunks.append({
 
-#        "heading": current_heading,
+def build_chunks(staging_folder, min_content_length=30, engine="docling"):
+    staging_folder = Path(staging_folder)
+    document_json = staging_folder / "document.json"
+    output_file = staging_folder / "chunks.json"
 
-#        "content": "\n".join(buffer)
+    if not document_json.is_file():
+        raise FileNotFoundError(document_json)
 
-#    })
+    if engine == "rapidocr":
+        document = load_rapidocr(document_json)
+        lines = get_rapidocr_texts(document)
 
-current_heading = "Document"
+        chunks = _build_rapidocr_chunks(
+            lines,
+            RAPIDOCR_MAX_CHUNK_LENGTH
+        )
 
-current_page = None
+    elif engine == "docling":
+        document = load_docling(document_json)
+        lines = get_docling_texts(document)
 
-buffer = []
+        chunks = []
+        current_heading = "Document"
+        current_page = None
+        buffer = []
+        source_buffer = []
 
-source_buffer = []
+        for item in lines:
+            if item["label"] == "section_header":
+                content = "\n".join(buffer).strip()
 
-for item in lines:
+                if len(content) >= min_content_length:
+                    chunks.append(create_chunk(
+                        f"CHUNK{len(chunks) + 1:06d}",
+                        current_heading, content, current_page,
+                        item["label"], None, [], source_buffer.copy()
+                    ))
 
-    if item["label"] == "section_header":
+                buffer = []
+                source_buffer = []
+                current_heading = item["text"]
+                current_page = item["page"]
+                continue
+
+            buffer.append(item["text"])
+            source_buffer.append(item["id"])
 
         content = "\n".join(buffer).strip()
 
-        if len(content) >= 30:
+        if len(content) >= min_content_length:
+            chunks.append(create_chunk(
+                f"CHUNK{len(chunks) + 1:06d}",
+                current_heading, content, current_page,
+                "section_header", None, [], source_buffer.copy()
+            ))
 
-            chunk_id = f"CHUNK{len(chunks)+1:06d}"
+    else:
+        raise ValueError(f"Unsupported engine: {engine}")
 
-            source_objects = source_buffer.copy()
-
-            chunks.append(
-
-                create_chunk(
-
-                    chunk_id=chunk_id,
-
-                    heading=current_heading,
-
-                    content=content,
-
-                    page=current_page,
-
-                    label=item["label"],
-
-                    parent=None,
-
-                    source_objects=source_objects,
-
-                    children=[]
-
-                )
-
-            )
-
-        buffer = []
-
-        source_buffer = []
-
-        current_heading = item["text"]
-
-        current_page = item["page"]
-
-        continue
-
-    buffer.append(
-
-        item["text"]
-
+    output_file.write_text(
+        json.dumps(chunks, indent=4, ensure_ascii=False),
+        encoding="utf-8",
     )
 
-    source_buffer.append(
-
-        item["id"]
-
-    )
-
-content = "\n".join(buffer).strip()
-
-if len(content) >= 30:
-
-    chunk_id = f"CHUNK{len(chunks)+1:06d}"
-    
-    chunks.append(
-
-        create_chunk(
-
-            chunk_id=chunk_id,
-
-            heading=current_heading,
-
-            content=content,
-
-            page=current_page,
-
-            label="section_header",
-
-            parent=None,
-
-            source_objects=source_buffer,
-
-            children=[]
-
-        )
-
-    )
-
-buffer = []
+    return chunks
 
 
-with open(
-    OUTPUT_FILE,
-    "w",
-    encoding="utf-8"
-) as f:
+def main():
+    import argparse
 
-    json.dump(
-        chunks,
-        f,
-        indent=4,
-        ensure_ascii=False
-    )
+    parser = argparse.ArgumentParser()
+    parser.add_argument("staging_folder")
+    parser.add_argument("--engine", choices=["docling", "rapidocr"],
+                        default="docling")
+    args = parser.parse_args()
 
-print()
+    chunks = build_chunks(args.staging_folder, engine=args.engine)
+    print(f"Engine: {args.engine}")
+    print(f"Chunks Created: {len(chunks)}")
 
-print(f"Chunks Created : {len(chunks)}")
 
-print()
-
-print(f"Saved : {OUTPUT_FILE}")
-
-print()
-
-print("=" * 60)
-print("COMPLETE")
-print("=" * 60)
+if __name__ == "__main__":
+    main()
