@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "boards": {
+    "icse": {
+      "classes": [
+        "class10"
+      ],
+      "subjects": [
+        "physics",
+        "chemistry",
+        "biology",
+        "maths"
+      ]
+    }
+  },
+  "source_categories": [
+    "textbook",
+    "notes",
+    "pyq",
+    "question_bank",
+    "references",
+    "samplesolvedpapers"
+  ]
+}

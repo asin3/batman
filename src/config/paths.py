@@ -44,6 +44,9 @@ DATA_DIR = PROJECT_ROOT / "data"
 
 DOCS_DIR = PROJECT_ROOT / "docs"
 
+CONFIG_DIR = PROJECT_ROOT / "config"
+TAXONOMY_FILE = CONFIG_DIR / "taxonomy.json"
+
 VECTOR_DB_DIR = PROJECT_ROOT / "vector_db"
 
 
