@@ -152,6 +152,7 @@ def _rapidocr_worker(connection, selected_documents, project_root):
                 pdf_path=source_pdf,
                 output_dir=output_folder,
                 document_id=document["document_id"],
+                progress_callback=lambda event: connection.send(("progress", event)),
             )
 
         connection.send(("success", None))
@@ -302,12 +303,26 @@ def _run_isolated_worker(
 
     while time.monotonic() < deadline:
         if parent_connection.poll(POLL_INTERVAL_SECONDS):
-            message = parent_connection.recv()
+            received = parent_connection.recv()
+
+            if received[0] == "progress":
+                from src.ui.blic.services.progress_service import publish
+                publish(received[1])
+                continue
+
+            message = received
             break
 
         if not worker.is_alive():
             if parent_connection.poll(1.0):
-                message = parent_connection.recv()
+                received = parent_connection.recv()
+
+                if received[0] == "progress":
+                    from src.ui.blic.services.progress_service import publish
+                    publish(received[1])
+                    continue
+
+                message = received
             break
 
     if message and message[0] == "success":
@@ -356,6 +371,10 @@ def run_pipeline(
     from src.ingestion.document_scanner import scan_documents
     from src.ingestion.docling_extractor import select_documents
     from src.ingestion.chunk_builder import build_chunks
+    from src.ui.blic.services.progress_service import publish
+
+    def emit(stage, status, **details):
+        publish({"stage": stage, "status": status, **details})
 
     extraction_engine = str(extraction_engine).strip().lower()
     if extraction_engine not in SUPPORTED_ENGINES:
@@ -377,7 +396,9 @@ def run_pipeline(
     print(f"Extraction engine: {extraction_engine}")
 
     print("\n[STAGE 1] DOCUMENT SCANNER")
+    emit("scanner", "started")
     registry = scan_documents(project_root / "data")
+    emit("scanner", "completed", registered=len(registry))
     print(f"Registered documents: {len(registry)}")
 
     selected_documents = select_documents(
@@ -387,6 +408,11 @@ def run_pipeline(
     )
     print(f"Documents selected: {len(selected_documents)}")
 
+    emit(
+        "extraction", "started",
+        engine=extraction_engine,
+        selected=len(selected_documents),
+    )
     print(f"\n[STAGE 2] {extraction_engine.upper()} EXTRACTION")
 
     if extraction_engine == "docling":
@@ -444,6 +470,14 @@ def run_pipeline(
                     timeout_seconds=RAPIDOCR_TIMEOUT_SECONDS,
                 )
             except Exception as error:
+                emit(
+                    "extraction", "failed",
+                    engine="rapidocr",
+                    document_ids=[
+                        item["document_id"] for item in documents_to_extract
+                    ],
+                    error=f"{type(error).__name__}: {error}",
+                )
                 _mark_selected_documents_raw(
                     project_root, registry, documents_to_extract,
                     engine="rapidocr", attempt_status="failed",
@@ -453,6 +487,11 @@ def run_pipeline(
         else:
             extraction_timed_out = False
     if extraction_timed_out:
+        emit(
+            "extraction", "timeout",
+            engine=extraction_engine,
+            selected=len(selected_documents),
+        )
         print(f"[STAGE 2] {extraction_engine} stopped by break-glass timeout.")
         print("[STAGE 3] Chunk Builder not started.")
 
@@ -477,6 +516,12 @@ def run_pipeline(
                 "not_run": True,
             },
         }
+
+    emit(
+        "extraction", "completed",
+        engine=extraction_engine,
+        selected=len(selected_documents),
+    )
 
     if extraction_engine == "docling":
         registry_file = project_root / "data" / "document_registry.json"
@@ -507,6 +552,7 @@ def run_pipeline(
 
     for document in selected_documents:
         document_id = document["document_id"]
+        emit("chunking", "document_started", document_id=document_id)
         source_pdf = project_root / "data" / document["path"]
         staging_folder = source_pdf.parent.parent / "staging" / document_id
         if extraction_engine == "rapidocr":
@@ -516,6 +562,8 @@ def run_pipeline(
         if not document_json.is_file():
             print(f"[SKIPPED] {document_id}: document.json missing")
             skipped += 1
+            emit("chunking", "document_skipped", document_id=document_id,
+                 reason="document.json missing")
             continue
 
         chunks = build_chunks(
@@ -526,14 +574,20 @@ def run_pipeline(
         if not chunks:
             print(f"[SKIPPED] {document_id}: no chunks produced")
             skipped += 1
+            emit("chunking", "document_skipped", document_id=document_id,
+                 reason="no chunks produced")
             continue
 
         print(f"[CHUNKED] {document_id}: {len(chunks)} chunks")
+        emit("chunking", "document_completed",
+             document_id=document_id, chunks=len(chunks))
         chunked += 1
         chunked_document_ids.append(document_id)
 
+    emit("chunking", "completed", chunked=chunked, skipped=skipped)
     print("\n[STAGE 4] EMBEDDING AND VECTOR INDEXING")
 
+    emit("indexing", "started", documents=len(chunked_document_ids))
     indexing_summary = {
         "documents_indexed": 0,
         "chunks_indexed": 0,
@@ -546,9 +600,17 @@ def run_pipeline(
             from src.ingestion.create_vector_db import index_documents
 
             indexing_summary = index_documents(chunked_document_ids)
+            emit(
+                "indexing", "completed",
+                documents_indexed=indexing_summary["documents_indexed"],
+                chunks_indexed=indexing_summary["chunks_indexed"],
+                failed=len(indexing_summary["failed"]),
+                skipped=len(indexing_summary["skipped"]),
+            )
 
         except Exception as error:
             indexing_summary["error"] = f"{type(error).__name__}: {error}"
+            emit("indexing", "failed", error=indexing_summary["error"])
             print(f"[STAGE 4 FAILED] {indexing_summary['error']}")
     else:
         print("[INFO] No successfully chunked documents to index.")
@@ -575,8 +637,14 @@ def run_pipeline(
     )
     if indexing_failed:
         print("PIPELINE COMPLETED WITH ERRORS")
+        emit("verification", "completed_with_errors",
+             registered=len(registry), selected=len(selected_documents),
+             chunked=chunked)
     else:
         print("PIPELINE COMPLETE")
+        emit("verification", "completed",
+             registered=len(registry), selected=len(selected_documents),
+             chunked=chunked)
 
     return {
         "registered": len(registry),

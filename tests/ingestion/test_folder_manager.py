@@ -47,5 +47,80 @@ class TestFolderManager(unittest.TestCase):
             preview_folders(invalid_root)
 
 
+
+    def test_targeted_preview_does_not_create_folder(self):
+        from src.ingestion.folder_manager import preview_target_folder
+
+        result = preview_target_folder(
+            self.root, "icse", "class10", "physics", "textbook"
+        )
+
+        expected = (
+            self.root / "Board/icse/class10/physics/textbook/source"
+        ).resolve()
+
+        self.assertEqual(result["path"], expected)
+        self.assertFalse(result["exists"])
+        self.assertFalse(expected.exists())
+
+    def test_targeted_creation_requires_confirmation(self):
+        from src.ingestion.folder_manager import create_target_folder
+
+        with self.assertRaises(PermissionError):
+            create_target_folder(
+                self.root, "icse", "class10", "physics", "textbook"
+            )
+
+    def test_targeted_creation_creates_only_selected_folder(self):
+        from src.ingestion.folder_manager import create_target_folder
+
+        result = create_target_folder(
+            self.root,
+            "icse",
+            "class10",
+            "chemistry",
+            "notes",
+            confirm=True,
+        )
+
+        expected = (
+            self.root / "Board/icse/class10/chemistry/notes/source"
+        ).resolve()
+
+        self.assertEqual(result["path"], expected)
+        self.assertTrue(result["created"])
+        self.assertTrue(expected.is_dir())
+        self.assertFalse(
+            (self.root / "Board/icse/class10/physics/textbook/source").exists()
+        )
+
+    def test_targeted_creation_is_idempotent(self):
+        from src.ingestion.folder_manager import create_target_folder
+
+        first = create_target_folder(
+            self.root, "icse", "class10", "physics", "textbook",
+            confirm=True,
+        )
+        second = create_target_folder(
+            self.root, "icse", "class10", "physics", "textbook",
+            confirm=True,
+        )
+
+        self.assertTrue(first["created"])
+        self.assertFalse(second["created"])
+
+    def test_targeted_folder_rejects_invalid_taxonomy_and_traversal(self):
+        from src.ingestion.folder_manager import preview_target_folder
+
+        with self.assertRaises(ValueError):
+            preview_target_folder(
+                self.root, "cbse", "class10", "physics", "textbook"
+            )
+
+        with self.assertRaises(ValueError):
+            preview_target_folder(
+                self.root, "icse", "../outside", "physics", "textbook"
+            )
+
 if __name__ == "__main__":
     unittest.main()

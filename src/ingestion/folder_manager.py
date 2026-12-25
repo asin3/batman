@@ -45,6 +45,77 @@ def _get_expected_paths(root_dir):
     return root, expected
 
 
+
+def _get_target_folder_path(root_dir, board, grade, subject, category):
+    from src.ingestion.taxonomy_loader import (
+        get_boards,
+        get_classes,
+        get_subjects,
+        get_source_categories,
+    )
+
+    root = Path(root_dir).resolve()
+
+    if not root.exists() or not root.is_dir():
+        raise ValueError(f"Invalid root directory: {root}")
+
+    selections = {
+        "board": (board, get_boards()),
+        "class": (grade, get_classes(board)),
+        "subject": (subject, get_subjects(board)),
+        "category": (category, get_source_categories()),
+    }
+
+    for label, (value, allowed_values) in selections.items():
+        if not isinstance(value, str) or value not in allowed_values:
+            raise ValueError(f"Invalid {label} selection: {value!r}")
+
+    target = (
+        root / "Board" / board / grade / subject / category / "source"
+    ).resolve()
+
+    try:
+        target.relative_to(root)
+    except ValueError:
+        raise ValueError("Target folder resolves outside the selected root.")
+
+    return target
+
+
+def preview_target_folder(root_dir, board, grade, subject, category):
+    """Preview one taxonomy-selected source folder without creating it."""
+    target = _get_target_folder_path(
+        root_dir, board, grade, subject, category
+    )
+
+    return {
+        "path": target,
+        "exists": target.is_dir(),
+    }
+
+
+def create_target_folder(
+    root_dir, board, grade, subject, category, confirm=False
+):
+    """Create only the selected source folder after explicit confirmation."""
+    if confirm is not True:
+        raise PermissionError(
+            "Folder creation requires explicit confirmation."
+        )
+
+    target = _get_target_folder_path(
+        root_dir, board, grade, subject, category
+    )
+
+    already_exists = target.is_dir()
+    target.mkdir(parents=True, exist_ok=True)
+
+    return {
+        "path": target,
+        "created": not already_exists,
+    }
+
+
 def preview_folders(root_dir):
     """Report existing and missing source folders without changes."""
     root, expected = _get_expected_paths(root_dir)

@@ -32,6 +32,7 @@ def _extract_to_directory(
     output_dir: Path,
     document_id: str,
     render_scale: float,
+    progress_callback=None,
 ) -> dict:
     import pypdfium2 as pdfium
     from rapidocr import RapidOCR
@@ -107,6 +108,14 @@ def _extract_to_directory(
             ])
 
             print(f"[PAGE {page_number}/{page_count}] {len(blocks)} text blocks")
+            if progress_callback is not None:
+                progress_callback({
+                    "stage": "ocr",
+                    "document_id": document_id,
+                    "current_page": page_number,
+                    "total_pages": page_count,
+                    "text_blocks": len(blocks),
+                })
 
     finally:
         pdf.close()
@@ -182,6 +191,7 @@ def extract_pdf(
     output_dir: Path,
     document_id: str,
     render_scale: float = 1.5,
+    progress_callback=None,
 ) -> dict:
     pdf_path = Path(pdf_path).resolve()
     output_dir = Path(output_dir).resolve()
@@ -209,6 +219,7 @@ def extract_pdf(
             output_dir=temp_dir,
             document_id=document_id,
             render_scale=render_scale,
+            progress_callback=progress_callback,
         )
 
         required_files = (

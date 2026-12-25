@@ -211,5 +211,102 @@ class DocumentScannerTests(unittest.TestCase):
         self.assertEqual(registry[0]["file"], "inside.pdf")
 
 
+
+    def test_targeted_scan_registers_only_selected_source(self):
+        selected_pdf = self.create_pdf(self.source / "selected.pdf")
+
+        unrelated_source = (
+            self.root / "Board/icse/class10/chemistry/textbook/source"
+        )
+        unrelated_pdf = self.create_pdf(unrelated_source / "unrelated.pdf")
+
+        unrelated_metadata = unrelated_source / "metadata.json"
+        unrelated_metadata.write_text(
+            '[{"preserve": "unchanged"}]',
+            encoding="utf-8",
+        )
+        original_metadata = unrelated_metadata.read_text(encoding="utf-8")
+
+        registry = scanner.scan_documents(
+            self.root,
+            source_folder=self.source,
+        )
+
+        self.assertEqual(len(registry), 1)
+        self.assertEqual(registry[0]["file"], selected_pdf.name)
+        self.assertNotIn(
+            str(unrelated_pdf.relative_to(self.root)).replace("\\", "/"),
+            {record["path"] for record in registry},
+        )
+        self.assertEqual(
+            unrelated_metadata.read_text(encoding="utf-8"),
+            original_metadata,
+        )
+
+    def test_targeted_scan_preserves_existing_registry_and_next_id(self):
+        existing_source = (
+            self.root / "Board/icse/class10/chemistry/textbook/source"
+        )
+        existing_pdf = self.create_pdf(existing_source / "existing.pdf")
+        new_pdf = self.create_pdf(self.source / "new.pdf")
+
+        existing_record = {
+            "document_id": "DOC000042",
+            "file": existing_pdf.name,
+            "path": str(existing_pdf.relative_to(self.root)).replace("\\", "/"),
+            "board": "ICSE",
+            "grade": "10",
+            "subject": "Chemistry",
+            "source_type": "textbook",
+            "status": "INDEXED",
+            "custom_field": "preserve-me",
+        }
+
+        registry_file = self.root / "document_registry.json"
+        registry_file.write_text(
+            json.dumps([existing_record], indent=4),
+            encoding="utf-8",
+        )
+
+        registry = scanner.scan_documents(
+            self.root,
+            source_folder=self.source,
+        )
+
+        preserved = next(
+            record for record in registry
+            if record["document_id"] == "DOC000042"
+        )
+        registered = next(
+            record for record in registry
+            if record["file"] == new_pdf.name
+        )
+
+        self.assertEqual(preserved, existing_record)
+        self.assertEqual(registered["document_id"], "DOC000043")
+        self.assertEqual(len(registry), 2)
+
+    def test_targeted_scan_rejects_invalid_source_folder(self):
+        invalid_source = (
+            self.root / "Board/icse/class10/history/textbook/source"
+        )
+        invalid_source.mkdir(parents=True)
+
+        with self.assertRaises(ValueError):
+            scanner.scan_documents(
+                self.root,
+                source_folder=invalid_source,
+            )
+
+    def test_targeted_scan_rejects_source_outside_board_root(self):
+        outside_source = self.root / "outside/source"
+        outside_source.mkdir(parents=True)
+
+        with self.assertRaises(ValueError):
+            scanner.scan_documents(
+                self.root,
+                source_folder=outside_source,
+            )
+
 if __name__ == "__main__":
     unittest.main()

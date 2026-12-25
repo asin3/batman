@@ -150,7 +150,7 @@ def _discover_pdfs(source_folder):
 # SCANNER SERVICE
 # ---------------------------------------------------------
 
-def scan_documents(data_folder=DATA_FOLDER):
+def scan_documents(data_folder=DATA_FOLDER, source_folder=None):
     """
     Scan valid academic PDF locations.
 
@@ -201,12 +201,42 @@ def scan_documents(data_folder=DATA_FOLDER):
     registered_new = 0
     skipped_existing = 0
 
-    # Discover source directories only under Board/.
-    source_folders = sorted(
-        path
-        for path in board_root.rglob(SOURCE_FOLDER_NAME)
-        if path.is_dir()
-    )
+    # Discover source directories globally by default.
+    # BLIC may optionally restrict scanning to one validated source folder.
+    if source_folder is None:
+        source_folders = sorted(
+            path
+            for path in board_root.rglob(SOURCE_FOLDER_NAME)
+            if path.is_dir()
+        )
+    else:
+        board_root_resolved = board_root.resolve()
+        target_source = Path(source_folder).resolve()
+
+        if not target_source.is_relative_to(board_root_resolved):
+            raise ValueError(
+                f"Target source folder is outside Board/: {target_source}"
+            )
+
+        if not target_source.is_dir():
+            raise ValueError(
+                f"Target source folder does not exist: {target_source}"
+            )
+
+        target_metadata = _validate_source_folder(
+            target_source,
+            board_root_resolved,
+            taxonomy,
+        )
+
+        if target_metadata is None:
+            raise ValueError(
+                f"Invalid taxonomy source folder: {target_source}"
+            )
+
+        # Keep the path relative to data_folder for existing registry logic.
+        target_relative = target_source.relative_to(board_root_resolved)
+        source_folders = [board_root / target_relative]
 
     for source_folder in source_folders:
 
