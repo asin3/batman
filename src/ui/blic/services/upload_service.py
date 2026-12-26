@@ -13,10 +13,7 @@ from fastapi import UploadFile
 
 from src.config.paths import DATA_DIR
 from src.ingestion.document_scanner import scan_documents
-from src.ui.blic.services.folder_service import (
-    create_destination,
-    preview_destination,
-)
+from src.ui.blic.services.folder_service import create_destination
 
 
 MAX_PDF_SIZE = 100 * 1024 * 1024
@@ -84,7 +81,6 @@ async def upload_pdfs(
     grade,
     subject,
     category,
-    confirm_folder_creation=False,
 ):
     """Save PDFs and register them in the selected taxonomy source."""
 
@@ -94,21 +90,14 @@ async def upload_pdfs(
             uploads, filenames
         )
 
-        preview = preview_destination(
-            board, grade, subject, category
+        destination = create_destination(
+            board,
+            grade,
+            subject,
+            category,
+            confirm=True,
         )
-
-        if preview["exists"]:
-            destination_path = Path(preview["path"]).resolve()
-        else:
-            destination = create_destination(
-                board,
-                grade,
-                subject,
-                category,
-                confirm=confirm_folder_creation,
-            )
-            destination_path = Path(destination["path"]).resolve()
+        destination_path = Path(destination["path"]).resolve()
 
         data_root = DATA_DIR.resolve()
 

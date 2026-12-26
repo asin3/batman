@@ -168,13 +168,20 @@ def make_chunk_metadata(document, chunk, index):
     return metadata
 
 
-def index_document(document, collection, model):
+def index_document(document, collection, model, progress_callback=None):
     """Index one document and verify every expected chunk."""
     document_id = document["document_id"]
     chunk_file = resolve_chunks_file(document)
 
     if not chunk_file.is_file():
         print(f"[MISSING] {document_id}: {chunk_file}")
+        if progress_callback:
+            progress_callback({
+                "stage": "indexing",
+                "status": "document_skipped",
+                "document_id": document_id,
+                "reason": "chunks.json missing",
+            })
         return False
 
     with chunk_file.open("r", encoding="utf-8") as file:
@@ -202,7 +209,15 @@ def index_document(document, collection, model):
 
     contents = [chunk["content"] for chunk in chunks]
 
+    if progress_callback:
+        progress_callback({"stage": "embedding", "status": "started",
+                           "document_id": document_id, "chunks": len(contents)})
+
     embeddings = model.encode(contents).tolist()
+
+    if progress_callback:
+        progress_callback({"stage": "embedding", "status": "completed",
+                           "document_id": document_id, "chunks": len(embeddings)})
 
     if len(embeddings) != len(chunks):
         raise RuntimeError(
@@ -215,6 +230,10 @@ def index_document(document, collection, model):
     ]
 
     # Upsert makes retries safe. Existing unrelated records are untouched.
+    if progress_callback:
+        progress_callback({"stage": "indexing", "status": "started",
+                           "document_id": document_id, "chunks": len(ids)})
+
     collection.upsert(
         ids=ids,
         embeddings=embeddings,
@@ -249,6 +268,10 @@ def index_document(document, collection, model):
             f"{document_id}: indexed content verification failed"
         )
 
+    if progress_callback:
+        progress_callback({"stage": "indexing", "status": "completed",
+                           "document_id": document_id, "chunks": len(chunks)})
+
     print(
         f"[VERIFIED] {document_id}: {len(chunks)} chunks"
     )
@@ -256,7 +279,7 @@ def index_document(document, collection, model):
     return len(chunks)
 
 
-def _index_selected_documents(registry, eligible_documents):
+def _index_selected_documents(registry, eligible_documents, progress_callback=None):
     """Index the supplied registry documents and return an execution summary."""
     summary = {
         "documents_indexed": 0,
@@ -280,7 +303,7 @@ def _index_selected_documents(registry, eligible_documents):
         print(f"\n[PROCESSING] {document_id}")
 
         try:
-            indexed_chunks = index_document(document, collection, model)
+            indexed_chunks = index_document(document, collection, model, progress_callback)
 
             if not indexed_chunks:
                 summary["skipped"].append(document_id)
@@ -294,6 +317,13 @@ def _index_selected_documents(registry, eligible_documents):
             print(f"[INDEXED] {document_id}")
 
         except Exception as error:
+            if progress_callback:
+                progress_callback({
+                    "stage": "indexing",
+                    "status": "document_failed",
+                    "document_id": document_id,
+                    "error": str(error),
+                })
             summary["failed"].append({
                 "document_id": document_id,
                 "error": str(error),
@@ -316,7 +346,7 @@ def _index_selected_documents(registry, eligible_documents):
     return summary
 
 
-def index_documents(document_ids):
+def index_documents(document_ids, progress_callback=None):
     """
     Index only the supplied document IDs whose current lifecycle status is
     EXTRACTED. The registry is reloaded so the runner cannot pass stale status.
@@ -370,8 +400,15 @@ def index_documents(document_ids):
             eligible_documents.append(document)
         else:
             skipped.append(document_id)
+            if progress_callback:
+                progress_callback({
+                    "stage": "indexing",
+                    "status": "document_skipped",
+                    "document_id": document_id,
+                    "reason": "Document is not EXTRACTED",
+                })
 
-    summary = _index_selected_documents(registry, eligible_documents)
+    summary = _index_selected_documents(registry, eligible_documents, progress_callback)
     summary["skipped"] = skipped + summary["skipped"]
     return summary
 

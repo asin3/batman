@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BLIC | Batman Local Ingestion Console</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header class="app-header">
+        <h1>BLIC</h1>
+        <p>Batman Local Ingestion Console</p>
+        <span id="connection-status">Connecting...</span>
+    </header>
+
+    <main class="dashboard">
+        <section id="folder-management" class="panel">
+            <h2>1. Folder Management</h2>
+            <div id="folder-management-content"></div>
+        </section>
+
+        <section id="pdf-upload" class="panel">
+            <h2>2. PDF Upload</h2>
+            <div id="pdf-upload-content"></div>
+        </section>
+
+        <section id="pending-documents" class="panel">
+            <h2>3. Pending Documents</h2>
+            <div id="pending-documents-content"></div>
+        </section>
+
+        <section id="ram-baan" class="panel">
+            <h2>4. Ram Baan Execution</h2>
+            <div id="ram-baan-content"></div>
+        </section>
+
+        <section id="pipeline-progress" class="panel">
+            <h2>5. Pipeline Progress</h2>
+            <div id="pipeline-progress-content"></div>
+        </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

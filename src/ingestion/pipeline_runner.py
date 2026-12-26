@@ -501,6 +501,14 @@ def run_pipeline(
             error=f"Extraction worker exceeded {DOCLING_TIMEOUT_SECONDS if extraction_engine == 'docling' else RAPIDOCR_TIMEOUT_SECONDS} seconds",
         )
 
+        emit(
+            "verification", "completed_with_errors",
+            registered=len(registry),
+            selected=len(selected_documents),
+            chunked=0,
+            reason="extraction_timeout",
+        )
+
         return {
             "registered": len(registry),
             "selected": len(selected_documents),
@@ -599,7 +607,10 @@ def run_pipeline(
         try:
             from src.ingestion.create_vector_db import index_documents
 
-            indexing_summary = index_documents(chunked_document_ids)
+            indexing_summary = index_documents(
+                chunked_document_ids,
+                progress_callback=emit,
+            )
             emit(
                 "indexing", "completed",
                 documents_indexed=indexing_summary["documents_indexed"],
@@ -614,6 +625,11 @@ def run_pipeline(
             print(f"[STAGE 4 FAILED] {indexing_summary['error']}")
     else:
         print("[INFO] No successfully chunked documents to index.")
+        emit(
+            "indexing", "skipped",
+            documents=0,
+            reason="No successfully chunked documents to index",
+        )
 
     print(f"Documents indexed     : {indexing_summary['documents_indexed']}")
     print(f"Chunks indexed        : {indexing_summary['chunks_indexed']}")

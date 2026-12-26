@@ -1,0 +1,239 @@
+:root {
+    font-family: Arial, Helvetica, sans-serif;
+    color: #202938;
+    background: #f3f5f8;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+}
+
+.app-header {
+    background: #172b4d;
+    color: #ffffff;
+    padding: 22px 32px;
+    position: relative;
+}
+
+.app-header h1 {
+    margin: 0;
+    font-size: 26px;
+}
+
+.app-header p {
+    margin: 6px 0 0;
+    color: #cbd5e1;
+}
+
+#connection-status {
+    position: absolute;
+    right: 32px;
+    top: 30px;
+    font-size: 13px;
+}
+
+.dashboard {
+    max-width: 1200px;
+    margin: 28px auto;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.panel {
+    background: #ffffff;
+    border: 1px solid #dce2ea;
+    border-radius: 8px;
+    padding: 22px;
+    box-shadow: 0 2px 6px rgba(20, 35, 55, 0.05);
+    min-width: 0;
+}
+
+.panel h2 {
+    font-size: 17px;
+    margin: 0 0 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #e8edf2;
+}
+
+#pipeline-progress {
+    grid-column: 1 / -1;
+}
+
+button,
+input,
+select {
+    font: inherit;
+}
+
+button {
+    border: 0;
+    border-radius: 5px;
+    padding: 10px 16px;
+    background: #2457a6;
+    color: #ffffff;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #194581;
+}
+
+button:disabled {
+    background: #aab4c2;
+    cursor: not-allowed;
+}
+
+input,
+select {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid #cbd3dd;
+    border-radius: 5px;
+    background: #ffffff;
+    color: #202938;
+}
+
+.form-group {
+    margin-bottom: 14px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.action-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+}
+
+.status-message {
+    margin-top: 12px;
+    font-size: 13px;
+}
+
+.status-success {
+    color: #187447;
+}
+
+.status-warning {
+    color: #946200;
+}
+
+.status-error {
+    color: #b42318;
+}
+
+.document-list {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.document-list th,
+.document-list td {
+    padding: 10px 8px;
+    border-bottom: 1px solid #e8edf2;
+    text-align: left;
+}
+
+.progress-track {
+    height: 10px;
+    background: #e6ebf1;
+    border-radius: 5px;
+    overflow: hidden;
+    margin-top: 10px;
+}
+
+.progress-fill {
+    height: 100%;
+    width: 0;
+    background: #2878c7;
+    transition: width 0.2s ease;
+}
+
+@media (max-width: 760px) {
+    .dashboard {
+        grid-template-columns: 1fr;
+    }
+
+    #pipeline-progress {
+        grid-column: auto;
+    }
+
+    #connection-status {
+        position: static;
+        display: block;
+        margin-top: 12px;
+    }
+
+    .app-header {
+        padding: 20px;
+    }
+}
+
+
+/* BLIC document selection layout */
+.document-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-top: 10px;
+    font-size: 13px;
+}
+
+.document-list-item {
+    padding: 7px 4px;
+    border-bottom: 1px solid #e8edf2;
+}
+
+.document-label {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+    margin: 0 !important;
+    font-size: 13px;
+    font-weight: 400 !important;
+    cursor: pointer;
+}
+
+.document-label input[type="checkbox"] {
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+}
+
+.document-label span:first-of-type {
+    overflow-wrap: anywhere;
+}
+
+.document-status {
+    margin-left: auto;
+    flex: 0 0 auto;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.preview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-top: 10px;
+    font-size: 13px;
+}
+
+.preview-list-item {
+    padding: 7px 4px;
+    border-bottom: 1px solid #e8edf2;
+}
