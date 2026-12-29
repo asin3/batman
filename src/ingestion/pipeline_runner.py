@@ -17,12 +17,23 @@ from multiprocessing import get_context
 from pathlib import Path
 import json
 import time
+from src.config.paths import DATA_DIR
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+def _resolve_data_root(project_root):
+    """Resolve environment data root while preserving explicit test roots."""
+    root = Path(project_root).resolve()
+    if root == PROJECT_ROOT.resolve():
+        return DATA_DIR
+    return root / "data"
+
+
+
 DOCLING_TIMEOUT_SECONDS = 600
-RAPIDOCR_TIMEOUT_SECONDS = 900
+RAPIDOCR_TIMEOUT_SECONDS = 14400
+RAPIDOCR_INACTIVITY_TIMEOUT_SECONDS = 600
 WORKER_SHUTDOWN_GRACE_SECONDS = 10
 POLL_INTERVAL_SECONDS = 0.2
 
@@ -56,12 +67,38 @@ def _update_document_processing_state(project_root, document, engine,
                                       attempt_status, lifecycle_status="RAW", error=None):
     """Keep registry and source metadata aligned without inventing ADR lifecycle states."""
     project_root = Path(project_root)
-    source_pdf = project_root / "data" / document["path"]
-    registry_file = project_root / "data" / "document_registry.json"
+    source_pdf = _resolve_data_root(project_root) / document["path"]
+    registry_file = _resolve_data_root(project_root) / "document_registry.json"
     metadata_file = source_pdf.parent / "metadata.json"
     registry = json.loads(registry_file.read_text(encoding="utf-8"))
-    metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
     document_id = document["document_id"]
+
+    version_id = document.get("version_id")
+    if version_id and version_id != "V001":
+        from src.ui.blic.services.version_service import (
+            update_version_processing_state,
+        )
+
+        version_status = {
+            "running": "PROCESSING",
+            "completed": "EXTRACTED",
+            "failed": "FAILED",
+        }.get(attempt_status)
+
+        if version_status is None:
+            raise ValueError(f"Unsupported version attempt status: {attempt_status}")
+
+        update_version_processing_state(
+            document_id,
+            version_id,
+            status=version_status,
+            engine=engine,
+            error=error,
+        )
+        document["version_status"] = version_status
+        return registry
+
+    metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
     registry_matches = [x for x in registry if x.get("document_id") == document_id]
     metadata_matches = [x for x in metadata if x.get("document_id") == document_id]
     if len(registry_matches) != 1 or len(metadata_matches) != 1:
@@ -111,17 +148,21 @@ def _docling_worker(connection, registry, pilot_mode, pilot_documents, project_r
         connection.close()
 
 
-def _rapidocr_worker(connection, selected_documents, project_root):
+from datetime import datetime
+
+
+def _rapidocr_worker(connection, selected_documents, project_root, retry_pages_by_document=None):
     """Run RapidOCR extraction in an isolated process."""
     try:
         from src.ingestion.rapidocr_extractor import extract_pdf
 
         for document in selected_documents:
-            source_pdf = Path(project_root) / "data" / document["path"]
-            staging_root = (
-                source_pdf.parent.parent
-                / "staging"
-                / document["document_id"]
+            source_pdf = _resolve_data_root(project_root) / document["path"]
+            from src.ingestion.artifact_paths import get_document_staging_root
+            staging_root = get_document_staging_root(
+                source_pdf,
+                document["document_id"],
+                document.get("version_id"),
             )
             output_folder = staging_root / "rapidocr_pilot"
 
@@ -132,7 +173,6 @@ def _rapidocr_worker(connection, selected_documents, project_root):
                 staging_root / "figure_manifest.json",
                 staging_root / "pages",
                 staging_root / "figures",
-                staging_root / "rapidocr_pilot",
                 staging_root / "docling_incomplete_backup",
             ]
 
@@ -148,11 +188,27 @@ def _rapidocr_worker(connection, selected_documents, project_root):
                     f"artifacts. Refusing to overwrite: {', '.join(existing)}"
                 )
 
+            # Preserve existing artifacts before resume or selective page retry.
+            if output_folder.is_dir() and any(output_folder.iterdir()):
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+                backup_prefix = (
+                    "rapidocr_pilot_page_retry_backup"
+                    if retry_requested
+                    else "rapidocr_pilot_incomplete_backup"
+                )
+                recovery_backup = staging_root / f"{backup_prefix}_{timestamp}"
+                output_folder.rename(recovery_backup)
+                print(
+                    f"[RECOVERY] Preserved existing artifacts: "
+                    f"{recovery_backup}"
+                )
+
             extract_pdf(
                 pdf_path=source_pdf,
                 output_dir=output_folder,
                 document_id=document["document_id"],
                 progress_callback=lambda event: connection.send(("progress", event)),
+                retry_pages=(retry_pages_by_document or {}).get(document["document_id"]),
             )
 
         connection.send(("success", None))
@@ -186,7 +242,7 @@ def _validate_docling_artifacts(project_root, selected_documents):
 
     invalid = []
     for document in selected_documents:
-        source_pdf = Path(project_root) / "data" / document["path"]
+        source_pdf = _resolve_data_root(project_root) / document["path"]
         folder = source_pdf.parent.parent / "staging" / document["document_id"]
         if not validate_extraction_artifacts(folder, source_pdf):
             invalid.append(document["document_id"])
@@ -201,11 +257,14 @@ def _validate_rapidocr_artifacts(project_root, selected_documents):
     invalid = []
 
     for document in selected_documents:
-        source_pdf = Path(project_root) / "data" / document["path"]
+        source_pdf = _resolve_data_root(project_root) / document["path"]
+        from src.ingestion.artifact_paths import get_document_staging_root
         folder = (
-            source_pdf.parent.parent
-            / "staging"
-            / document["document_id"]
+            get_document_staging_root(
+                source_pdf,
+                document["document_id"],
+                document.get("version_id"),
+            )
             / "rapidocr_pilot"
         )
 
@@ -257,6 +316,31 @@ def _validate_rapidocr_artifacts(project_root, selected_documents):
             if not isinstance(manifest.get("pages"), list):
                 raise ValueError("RapidOCR manifest pages are invalid")
 
+            # PHASE3_MANIFEST_GATE
+            manifest_pages = manifest["pages"]
+            if manifest.get("page_count") != len(pages):
+                raise ValueError("RapidOCR manifest page count mismatch")
+            if len(manifest_pages) != len(pages):
+                raise ValueError("RapidOCR manifest/document page total mismatch")
+
+            expected_numbers = list(range(1, len(pages) + 1))
+            document_numbers = [item.get("page_number") for item in pages]
+            manifest_numbers = [item.get("page_number") for item in manifest_pages]
+            if document_numbers != expected_numbers:
+                raise ValueError("RapidOCR document pages are missing or out of order")
+            if manifest_numbers != expected_numbers:
+                raise ValueError("RapidOCR manifest pages are missing or out of order")
+
+            for page, manifest_page in zip(pages, manifest_pages):
+                if manifest_page.get("file") != page.get("image"):
+                    raise ValueError(
+                        f"RapidOCR manifest image mismatch on page {page.get('page_number')}"
+                    )
+                if manifest_page.get("status") != "COMPLETED":
+                    raise ValueError(
+                        f"RapidOCR page {page.get('page_number')} is not completed"
+                    )
+
         except (OSError, AttributeError, TypeError, UnicodeError,
                 json.JSONDecodeError, ValueError) as error:
             invalid.append(f"{document['document_id']}: {error}")
@@ -284,8 +368,9 @@ def _run_isolated_worker(
     worker_args,
     worker_name,
     timeout_seconds,
+    inactivity_timeout_seconds=None,
 ):
-    """Run an extraction worker with a deadline and break-glass termination."""
+    """Run an isolated worker with total-runtime and optional inactivity limits."""
     context = get_context("spawn")
     parent_connection, child_connection = context.Pipe(duplex=False)
 
@@ -298,67 +383,110 @@ def _run_isolated_worker(
     worker.start()
     child_connection.close()
 
-    deadline = time.monotonic() + timeout_seconds
+    started_at = time.monotonic()
+    deadline = started_at + timeout_seconds
+    last_progress_at = started_at
     message = None
+    timeout_reason = None
 
-    while time.monotonic() < deadline:
-        if parent_connection.poll(POLL_INTERVAL_SECONDS):
-            received = parent_connection.recv()
+    try:
+        while True:
+            now = time.monotonic()
 
-            if received[0] == "progress":
-                from src.ui.blic.services.progress_service import publish
-                publish(received[1])
-                continue
+            if now >= deadline:
+                timeout_reason = (
+                    f"maximum runtime of {timeout_seconds} seconds exceeded"
+                )
+                break
 
-            message = received
-            break
+            if (
+                inactivity_timeout_seconds is not None
+                and now - last_progress_at >= inactivity_timeout_seconds
+            ):
+                timeout_reason = (
+                    f"no progress received for "
+                    f"{inactivity_timeout_seconds} seconds"
+                )
+                break
 
-        if not worker.is_alive():
-            if parent_connection.poll(1.0):
-                received = parent_connection.recv()
+            wait_seconds = min(
+                POLL_INTERVAL_SECONDS,
+                deadline - now,
+            )
+            if inactivity_timeout_seconds is not None:
+                wait_seconds = min(
+                    wait_seconds,
+                    max(0.01, inactivity_timeout_seconds - (now - last_progress_at)),
+                )
 
-                if received[0] == "progress":
+            if parent_connection.poll(wait_seconds):
+                try:
+                    received = parent_connection.recv()
+                except EOFError:
+                    received = None
+
+                if received is not None and received[0] == "progress":
+                    last_progress_at = time.monotonic()
                     from src.ui.blic.services.progress_service import publish
                     publish(received[1])
                     continue
 
-                message = received
-            break
+                if received is not None:
+                    message = received
+                    break
 
-    if message and message[0] == "success":
-        parent_connection.close()
-        _stop_worker(worker)
-        return False
+            if not worker.is_alive():
+                if parent_connection.poll(0.2):
+                    try:
+                        received = parent_connection.recv()
+                    except EOFError:
+                        received = None
 
-    if message and message[0] == "error":
-        parent_connection.close()
-        worker.join(WORKER_SHUTDOWN_GRACE_SECONDS)
+                    if received is not None and received[0] == "progress":
+                        last_progress_at = time.monotonic()
+                        from src.ui.blic.services.progress_service import publish
+                        publish(received[1])
+                        continue
+
+                    if received is not None:
+                        message = received
+                break
+
+        if message and message[0] == "success":
+            _stop_worker(worker)
+            return False
+
+        if message and message[0] == "error":
+            worker.join(WORKER_SHUTDOWN_GRACE_SECONDS)
+            if worker.is_alive():
+                worker.terminate()
+                worker.join()
+            raise RuntimeError(f"{worker_name} failed: {message[1]}")
+
         if worker.is_alive():
+            print(
+                f"[BREAK-GLASS] {worker_name}: {timeout_reason or 'worker did not return a result'}. "
+                "Terminating worker."
+            )
             worker.terminate()
-            worker.join()
-        raise RuntimeError(f"{worker_name} failed: {message[1]}")
+            worker.join(WORKER_SHUTDOWN_GRACE_SECONDS)
 
-    if worker.is_alive():
-        print(
-            f"[BREAK-GLASS] No result received within "
-            f"{timeout_seconds} seconds. Terminating worker."
+            if worker.is_alive():
+                print("[BREAK-GLASS] Worker did not stop; killing process.")
+                worker.kill()
+                worker.join()
+
+            if inactivity_timeout_seconds is not None and timeout_reason and "no progress" in timeout_reason:
+                raise TimeoutError(f"{worker_name}: {timeout_reason}")
+
+            return True
+
+        raise RuntimeError(
+            f"{worker_name} exited without a result "
+            f"(exit code {worker.exitcode})."
         )
-        worker.terminate()
-        worker.join(WORKER_SHUTDOWN_GRACE_SECONDS)
-
-        if worker.is_alive():
-            print("[BREAK-GLASS] Worker did not stop; killing process.")
-            worker.kill()
-            worker.join()
-
+    finally:
         parent_connection.close()
-        return True
-
-    parent_connection.close()
-    raise RuntimeError(
-        f"{worker_name} exited without a result "
-        f"(exit code {worker.exitcode})."
-    )
 
 
 def run_pipeline(
@@ -366,6 +494,8 @@ def run_pipeline(
     pilot_documents=None,
     project_root=PROJECT_ROOT,
     extraction_engine="docling",
+    document_overrides=None,
+    retry_pages_by_document=None,
 ):
     from src.config.pilot_documents import PILOT_MODE, PILOT_DOCUMENTS
     from src.ingestion.document_scanner import scan_documents
@@ -397,15 +527,44 @@ def run_pipeline(
 
     print("\n[STAGE 1] DOCUMENT SCANNER")
     emit("scanner", "started")
-    registry = scan_documents(project_root / "data")
+    if document_overrides is None:
+        registry = scan_documents(_resolve_data_root(project_root))
+    else:
+        registry_file = _resolve_data_root(project_root) / "document_registry.json"
+        with registry_file.open("r", encoding="utf-8") as file:
+            registry = json.load(file)
     emit("scanner", "completed", registered=len(registry))
     print(f"Registered documents: {len(registry)}")
 
-    selected_documents = select_documents(
-        registry,
-        pilot_mode,
-        pilot_documents,
-    )
+    if document_overrides is not None:
+        if not isinstance(document_overrides, list) or not document_overrides:
+            raise ValueError("document_overrides must be a non-empty list")
+
+        registry_by_id = {}
+        for item in registry:
+            registry_by_id.setdefault(item.get("document_id"), []).append(item)
+
+        selected_documents = []
+        seen_ids = set()
+        for override in document_overrides:
+            document_id = override.get("document_id")
+            version_id = override.get("version_id")
+            if not document_id or document_id in seen_ids:
+                raise ValueError("Invalid or duplicate version override ID")
+            if not version_id or version_id == "V001" or not override.get("path"):
+                raise ValueError("A replacement override requires a version ID and source path")
+            if len(registry_by_id.get(document_id, [])) != 1:
+                raise ValueError(
+                    f"{document_id}: expected exactly one logical registry record"
+                )
+            selected_documents.append(override)
+            seen_ids.add(document_id)
+    else:
+        selected_documents = select_documents(
+            registry,
+            pilot_mode,
+            pilot_documents,
+        )
     print(f"Documents selected: {len(selected_documents)}")
 
     emit(
@@ -431,27 +590,36 @@ def run_pipeline(
         documents_to_extract = []
 
         for document in selected_documents:
-            source_pdf = project_root / "data" / document["path"]
-            staging_root = (
-                source_pdf.parent.parent / "staging" / document["document_id"]
+            source_pdf = _resolve_data_root(project_root) / document["path"]
+            from src.ingestion.artifact_paths import get_document_staging_root
+            staging_root = get_document_staging_root(
+                source_pdf,
+                document["document_id"],
+                document.get("version_id"),
             )
             rapidocr_folder = staging_root / "rapidocr_pilot"
 
-            if rapidocr_folder.is_dir() and any(rapidocr_folder.iterdir()):
+            retry_requested = bool(
+                (retry_pages_by_document or {}).get(document["document_id"])
+            )
+
+            if retry_requested:
+                documents_to_extract.append(document)
+            elif rapidocr_folder.is_dir() and any(rapidocr_folder.iterdir()):
                 try:
                     _validate_rapidocr_artifacts(project_root, [document])
                 except Exception as error:
-                    _mark_selected_documents_raw(
-                        project_root, registry, [document],
-                        engine="rapidocr", attempt_status="failed",
-                        error=f"{type(error).__name__}: {error}",
+                    print(
+                        f"[RECOVERY] {document['document_id']}: "
+                        f"incomplete RapidOCR artifacts; checkpoint recovery "
+                        f"will be attempted ({type(error).__name__}: {error})"
                     )
-                    raise
-
-                print(
-                    f"[REUSE] {document['document_id']}: "
-                    "existing RapidOCR artifacts validated"
-                )
+                    documents_to_extract.append(document)
+                else:
+                    print(
+                        f"[REUSE] {document['document_id']}: "
+                        "existing RapidOCR artifacts validated"
+                    )
             else:
                 documents_to_extract.append(document)
 
@@ -465,9 +633,24 @@ def run_pipeline(
             try:
                 extraction_timed_out = _run_isolated_worker(
                     worker_target=_rapidocr_worker,
-                    worker_args=(documents_to_extract, project_root),
+                    worker_args=(
+                        documents_to_extract,
+                        project_root,
+                        retry_pages_by_document,
+                    ),
                     worker_name="batman-rapidocr-worker",
                     timeout_seconds=RAPIDOCR_TIMEOUT_SECONDS,
+                    inactivity_timeout_seconds=RAPIDOCR_INACTIVITY_TIMEOUT_SECONDS,
+                )
+            except TimeoutError as error:
+                extraction_timed_out = True
+                extraction_timeout_reason = (
+                    f"{type(error).__name__}: {error}"
+                )
+                _mark_selected_documents_raw(
+                    project_root, registry, documents_to_extract,
+                    engine="rapidocr", attempt_status="failed",
+                    error=extraction_timeout_reason,
                 )
             except Exception as error:
                 emit(
@@ -498,7 +681,13 @@ def run_pipeline(
         _mark_selected_documents_raw(
             project_root, registry, selected_documents,
             engine=extraction_engine, attempt_status="failed",
-            error=f"Extraction worker exceeded {DOCLING_TIMEOUT_SECONDS if extraction_engine == 'docling' else RAPIDOCR_TIMEOUT_SECONDS} seconds",
+            error=(
+                extraction_timeout_reason
+                if extraction_engine == "rapidocr"
+                and "extraction_timeout_reason" in locals()
+                else f"Extraction worker exceeded "
+                     f"{DOCLING_TIMEOUT_SECONDS if extraction_engine == 'docling' else RAPIDOCR_TIMEOUT_SECONDS} seconds"
+            ),
         )
 
         emit(
@@ -532,7 +721,7 @@ def run_pipeline(
     )
 
     if extraction_engine == "docling":
-        registry_file = project_root / "data" / "document_registry.json"
+        registry_file = _resolve_data_root(project_root) / "document_registry.json"
         with registry_file.open("r", encoding="utf-8") as file:
             registry = json.load(file)
 
@@ -561,8 +750,13 @@ def run_pipeline(
     for document in selected_documents:
         document_id = document["document_id"]
         emit("chunking", "document_started", document_id=document_id)
-        source_pdf = project_root / "data" / document["path"]
-        staging_folder = source_pdf.parent.parent / "staging" / document_id
+        source_pdf = _resolve_data_root(project_root) / document["path"]
+        from src.ingestion.artifact_paths import get_document_staging_root
+        staging_folder = get_document_staging_root(
+            source_pdf,
+            document_id,
+            document.get("version_id"),
+        )
         if extraction_engine == "rapidocr":
             staging_folder = staging_folder / "rapidocr_pilot"
 
@@ -607,10 +801,24 @@ def run_pipeline(
         try:
             from src.ingestion.create_vector_db import index_documents
 
-            indexing_summary = index_documents(
-                chunked_document_ids,
-                progress_callback=emit,
-            )
+            versioned_documents = [
+                document for document in selected_documents
+                if document.get("version_id")
+                and document.get("version_id") != "V001"
+                and document["document_id"] in chunked_document_ids
+            ]
+
+            if versioned_documents:
+                indexing_summary = index_documents(
+                    chunked_document_ids,
+                    progress_callback=emit,
+                    document_overrides=versioned_documents,
+                )
+            else:
+                indexing_summary = index_documents(
+                    chunked_document_ids,
+                    progress_callback=emit,
+                )
             emit(
                 "indexing", "completed",
                 documents_indexed=indexing_summary["documents_indexed"],

@@ -3,6 +3,7 @@
 # ---------------------------------------------------------
 
 from pathlib import Path
+from src.config.paths import DATA_DIR
 import json
 
 from src.platform.users.user_model import User
@@ -12,7 +13,7 @@ from src.platform.storage.storage_router import StorageRouter
 # USER REPOSITORY
 # ---------------------------------------------------------
 
-USERS_PATH = Path("data/users")
+USERS_PATH = DATA_DIR / "users"
 repository = StorageRouter.get_repository()
 
 

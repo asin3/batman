@@ -12,6 +12,7 @@ Batman curriculum.json
 
 import json
 from pathlib import Path
+from src.config.paths import DATA_DIR
 
 
 class CurriculumBuilder:
@@ -86,7 +87,7 @@ class CurriculumBuilder:
     def export(self, curriculum):
 
         output = (
-            Path("data")
+            DATA_DIR
             / "Board"
             / "icse"
             / "class10"

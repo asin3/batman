@@ -1,11 +1,13 @@
 import chromadb
 
+from src.config.paths import VECTOR_DB_DIR
+
 # ---------------------------------
 # KNOWLEDGE ACCESS LAYER
 # ---------------------------------
 
 _COLLECTION_NAME = "icse_class10"
-_DB_PATH = "./vector_db"
+_DB_PATH = str(VECTOR_DB_DIR)
 
 
 def get_collection():

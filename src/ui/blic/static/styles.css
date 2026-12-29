@@ -237,3 +237,81 @@ select {
     padding: 7px 4px;
     border-bottom: 1px solid #e8edf2;
 }
+
+
+/* BDEA environment indicator */
+.environment-stamp {
+    position: absolute;
+    right: 32px;
+    top: 22px;
+    padding: 5px 11px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.environment-stamp.dev {
+    background: #fef0c7;
+    color: #92400e;
+}
+
+.environment-stamp.production {
+    background: #fee4e2;
+    color: #b42318;
+}
+
+#connection-status {
+    top: 58px;
+}
+
+@media (max-width: 760px) {
+    .environment-stamp {
+        position: static;
+        display: inline-block;
+        margin-top: 12px;
+    }
+
+    #connection-status {
+        position: static;
+        display: block;
+        margin-top: 8px;
+    }
+}
+
+
+/* Phase 3 — Ram Baan live execution panel */
+.ram-baan-live-status {
+    margin-top: 16px;
+    padding: 14px;
+    border: 1px solid #dce2ea;
+    border-radius: 6px;
+    background: #f8fafc;
+    display: grid;
+    gap: 8px;
+    font-size: 13px;
+}
+.ram-baan-live-status .progress-track {
+    margin-top: 4px;
+}
+#ram-baan-recovery {
+    overflow-wrap: anywhere;
+}
+
+
+/* Phase 4 — Ram Baan execution state and recovery details */
+.ram-baan-state {
+    font-weight: 700;
+}
+.ram-baan-state.status-running { color: #175cd3; }
+.ram-baan-state.status-completed { color: #067647; }
+.ram-baan-state.status-failed,
+.ram-baan-state.status-timed-out { color: #b42318; }
+.ram-baan-state.status-interrupted { color: #b54708; }
+#ram-baan-recovery {
+    display: grid;
+    gap: 5px;
+    overflow-wrap: anywhere;
+}
+#ram-baan-recovery .recovery-details { color: #344054; }
+#ram-baan-recovery .recovery-error { color: #b42318; }

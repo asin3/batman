@@ -25,9 +25,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from src.config.paths import DATA_DIR
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-REGISTRY_FILE = PROJECT_ROOT / "data" / "document_registry.json"
+REGISTRY_FILE = DATA_DIR / "document_registry.json"
 REPORT_DIR = PROJECT_ROOT / "tmp"
 
 TERMINAL_STATUSES = {"ARCHIVED"}
@@ -83,12 +85,16 @@ def _chunks_and_vector_verification(document: dict[str, Any]) -> tuple[bool, str
     import chromadb
 
     document_id = document["document_id"]
-    source_pdf = PROJECT_ROOT / "data" / document["path"]
+    source_pdf = DATA_DIR / document["path"]
     engine = (document.get("processing") or {}).get("engine", "rapidocr")
     engine = str(engine).lower().strip()
 
     chunks_file = get_chunks_path(
-        get_document_staging_root(source_pdf, document_id),
+        get_document_staging_root(
+            source_pdf,
+            document_id,
+            document.get("version_id"),
+        ),
         engine,
     )
     if not chunks_file.is_file():
@@ -100,13 +106,18 @@ def _chunks_and_vector_verification(document: dict[str, Any]) -> tuple[bool, str
 
     expected_ids: list[str] = []
     expected_content: list[str] = []
+    version_id = document.get("version_id")
     for index, chunk in enumerate(chunks):
         if not isinstance(chunk, dict) or not isinstance(chunk.get("content"), str):
             return False, f"invalid chunk at position {index}", len(chunks)
         content = chunk["content"].strip()
         if not content:
             return False, f"empty chunk at position {index}", len(chunks)
-        expected_ids.append(f"{document_id}_{chunk.get('id') or index}")
+        chunk_id = chunk.get("id") or index
+        if version_id and version_id != "V001":
+            expected_ids.append(f"{document_id}_{version_id}_{chunk_id}")
+        else:
+            expected_ids.append(f"{document_id}_{chunk_id}")
         expected_content.append(chunk["content"])
 
     if len(expected_ids) != len(set(expected_ids)):
@@ -126,16 +137,27 @@ def _chunks_and_vector_verification(document: dict[str, Any]) -> tuple[bool, str
         return False, "ChromaDB IDs do not match expected chunk IDs", len(chunks)
 
     stored_content = result.get("documents") or []
-    if stored_content != expected_content:
-        return False, "ChromaDB content does not match chunks.json", len(chunks)
-
     stored_metadata = result.get("metadatas") or []
-    if len(stored_metadata) != len(chunks):
-        return False, "ChromaDB metadata count mismatch", len(chunks)
-    if any((meta or {}).get("document_id") != document_id for meta in stored_metadata):
-        return False, "ChromaDB document_id metadata mismatch", len(chunks)
+    if len(stored_content) != len(expected_ids) or len(stored_metadata) != len(expected_ids):
+        return False, "ChromaDB content/metadata count mismatch", len(chunks)
 
-    return True, "chunks and ChromaDB records verified", len(chunks)
+    stored_by_id = {
+        item_id: (content, metadata or {})
+        for item_id, content, metadata
+        in zip(result.get("ids") or [], stored_content, stored_metadata)
+    }
+    for item_id, content in zip(expected_ids, expected_content):
+        stored = stored_by_id.get(item_id)
+        if stored is None or stored[0] != content:
+            return False, f"ChromaDB content mismatch: {item_id}", len(chunks)
+        metadata = stored[1]
+        if metadata.get("document_id") != document_id:
+            return False, f"ChromaDB document_id mismatch: {item_id}", len(chunks)
+        expected_version = version_id if version_id and version_id != "V001" else None
+        if metadata.get("version_id") != expected_version:
+            return False, f"ChromaDB version_id mismatch: {item_id}", len(chunks)
+
+    return True, "version-specific chunks and ChromaDB records verified", len(chunks)
 
 
 def _select_documents(
@@ -179,28 +201,67 @@ def _select_documents(
     return selected, skipped
 
 
-def _run_one(document_id: str) -> dict[str, Any]:
-    """
-    Invoke the existing pipeline for exactly one document.
-    RapidOCR is fixed here; no engine parameter is exposed to the caller.
-    """
+def _run_one(
+    document_id: str,
+    version_id: str | None = None,
+    retry_page: int | None = None,
+) -> dict[str, Any]:
+    """Run one registered document or one isolated replacement version."""
     from src.ingestion.pipeline_runner import run_pipeline
+
+    if version_id:
+        from src.ui.blic.services.version_service import (
+            get_processing_document,
+            update_version_processing_state,
+        )
+
+        candidate = get_processing_document(document_id, version_id)
+        result = run_pipeline(
+            pilot_mode=True,
+            pilot_documents=[document_id],
+            project_root=PROJECT_ROOT,
+            extraction_engine="rapidocr",
+            document_overrides=[candidate],
+        )
+        indexing = result.get("indexing")
+        if indexing is None:
+            raise RuntimeError(
+                f"{document_id}/{version_id}: pipeline did not return indexing results"
+            )
+
+        if indexing.get("failed") or indexing.get("documents_indexed") != 1:
+            raise RuntimeError(
+                f"{document_id}/{version_id}: indexing did not complete successfully"
+            )
+
+        update_version_processing_state(
+            document_id, version_id, status="INDEXED", engine="rapidocr"
+        )
+        return {
+            "pipeline": result,
+            "indexing": indexing,
+            "final_status": "INDEXED",
+            "version_id": version_id,
+        }
+
+    pipeline_options = {}
+    if retry_page is not None:
+        pipeline_options["retry_pages_by_document"] = {
+            document_id: [retry_page]
+        }
 
     result = run_pipeline(
         pilot_mode=True,
         pilot_documents=[document_id],
         project_root=PROJECT_ROOT,
         extraction_engine="rapidocr",
+        **pipeline_options,
     )
 
-    # Some checked-in pipeline revisions already include Stage 4 indexing;
-    # others stop after chunking. Only invoke the central indexer if needed.
     indexing = result.get("indexing")
     current = next(
-        (
-            item for item in _load_registry()
-            if item.get("document_id") == document_id
-        ),
+        (item for item in _load_registry()
+         if item.get("document_id") == document_id),
         None,
     )
     if current is None:
@@ -211,10 +272,8 @@ def _run_one(document_id: str) -> dict[str, Any]:
         indexing = index_documents([document_id])
 
     final_record = next(
-        (
-            item for item in _load_registry()
-            if item.get("document_id") == document_id
-        ),
+        (item for item in _load_registry()
+         if item.get("document_id") == document_id),
         None,
     )
     return {
@@ -224,7 +283,19 @@ def _run_one(document_id: str) -> dict[str, Any]:
     }
 
 
-def run(*, execute: bool, document_id: str | None = None) -> dict[str, Any]:
+def run(
+    *,
+    execute: bool,
+    document_id: str | None = None,
+    version_id: str | None = None,
+    retry_page: int | None = None,
+) -> dict[str, Any]:
+    if retry_page is not None:
+        if isinstance(retry_page, bool) or not isinstance(retry_page, int) or retry_page < 1:
+            raise ValueError("retry_page must be a positive 1-based page number")
+        if not execute or not document_id or version_id:
+            raise ValueError("Page retry requires execution of one registered document")
+
     started_at = _utc_now()
     report: dict[str, Any] = {
         "command": "Ram Baan",
@@ -250,14 +321,22 @@ def run(*, execute: bool, document_id: str | None = None) -> dict[str, Any]:
     }
 
     # A real execution scans first, as required by the CPS. Preview is read-only.
-    if execute:
+    if execute and not version_id:
         from src.ingestion.document_scanner import scan_documents
-        scan_documents(PROJECT_ROOT / "data")
+        scan_documents(DATA_DIR)
 
     registry = _load_registry()
     report["registered_total"] = len(registry)
 
-    selected, skipped = _select_documents(registry, document_id)
+    if version_id:
+        if not document_id:
+            raise ValueError("document_id is required when version_id is supplied")
+        from src.ui.blic.services.version_service import get_processing_document
+        candidate = get_processing_document(document_id, version_id)
+        selected, skipped = [candidate], []
+    else:
+        selected, skipped = _select_documents(registry, document_id)
+
     report["selected_total"] = len(selected)
     report["skipped"] = skipped
 
@@ -265,7 +344,7 @@ def run(*, execute: bool, document_id: str | None = None) -> dict[str, Any]:
         report["documents"] = [
             {
                 "document_id": item.get("document_id"),
-                "status": item.get("status", "RAW"),
+                "status": item.get("version_status", item.get("status", "RAW")),
                 "action": "would process using RapidOCR",
             }
             for item in selected
@@ -279,7 +358,11 @@ def run(*, execute: bool, document_id: str | None = None) -> dict[str, Any]:
                 "started_at": _utc_now(),
             }
             try:
-                outcome = _run_one(current_id)
+                outcome = _run_one(
+                    current_id,
+                    version_id=version_id,
+                    retry_page=retry_page,
+                )
                 item_result.update(outcome)
                 indexing = outcome.get("indexing") or {}
                 if indexing.get("failed") or indexing.get("error"):

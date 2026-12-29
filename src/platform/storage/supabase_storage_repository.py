@@ -9,7 +9,6 @@ from supabase import create_client
 
 from src.platform.storage.storage_repository import StorageRepository
 
-import streamlit as st
 
 ##############################################
 # LOAD CONFIGURATION
@@ -21,32 +20,24 @@ import streamlit as st
 
 def load_supabase_config():
 
-    config_path = (
-        Path(__file__).resolve().parents[3]
-        / "secrets"
-        / "supabase.json"
-    )
+    from src.config.paths import APP_ENV, SUPABASE_CONFIG_FILE
 
-# ------------------------------------------
-# Local Development
-# ------------------------------------------
-
-    if config_path.exists():
-
-        with open(config_path, "r", encoding="utf-8") as file:
+    if SUPABASE_CONFIG_FILE.exists():
+        with open(SUPABASE_CONFIG_FILE, "r", encoding="utf-8") as file:
             return json.load(file)
 
-# ------------------------------------------
-# Streamlit Cloud
-# ------------------------------------------
+    if APP_ENV == "DEV":
+        raise FileNotFoundError(
+            f"Dev Supabase configuration not found: {SUPABASE_CONFIG_FILE}"
+        )
+
+    # Production-only Streamlit Cloud fallback.
+    import streamlit as st
 
     return {
-
         "url": st.secrets["SUPABASE_URL"],
-
         "service_role_key": st.secrets["SUPABASE_SERVICE_ROLE_KEY"]
-
-    }   
+    }
 
 
 ##############################################
@@ -132,7 +123,7 @@ class SupabaseStorageRepository(StorageRepository):
                     "content-type": "application/json"
                 }
             )
-            
+
     ##########################################
     # Exists
     ##########################################

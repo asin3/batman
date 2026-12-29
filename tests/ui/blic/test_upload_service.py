@@ -24,16 +24,10 @@ class TestUploadService(unittest.IsolatedAsyncioTestCase):
         self.data_patch = patch.object(
             upload_service, "DATA_DIR", self.data_root
         )
-        self.preview_patch = patch.object(
-            upload_service,
-            "preview_destination",
-            return_value={
-                "path": self.destination,
-                "exists": True,
-            },
-        )
         self.create_patch = patch.object(
-            upload_service, "create_destination"
+            upload_service,
+            "create_destination",
+            return_value={"path": self.destination},
         )
         self.scanner_patch = patch.object(
             upload_service, "scan_documents",
@@ -41,7 +35,6 @@ class TestUploadService(unittest.IsolatedAsyncioTestCase):
         )
 
         self.data_patch.start()
-        self.preview_patch.start()
         self.create_mock = self.create_patch.start()
         self.scanner_mock = self.scanner_patch.start()
 
@@ -167,16 +160,17 @@ class TestUploadService(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(metadata.read_bytes(), metadata_before)
         self.assertTrue(upload.file.closed)
 
-    async def test_existing_destination_does_not_require_creation_confirmation(self):
+    async def test_existing_destination_upload_uses_confirmed_creation_path(self):
         upload = self.make_upload("existing-folder.pdf")
 
         result = await upload_service.upload_pdfs(
-            [upload], "icse", "class10", "physics", "textbook",
-            confirm_folder_creation=False,
+            [upload], "icse", "class10", "physics", "textbook"
         )
 
         self.assertEqual(result["status"], "success")
-        self.create_mock.assert_not_called()
+        self.create_mock.assert_called_once_with(
+            "icse", "class10", "physics", "textbook", confirm=True
+        )
 
     async def test_destination_outside_data_directory_is_rejected(self):
         outside = self.root / "outside"
@@ -186,8 +180,8 @@ class TestUploadService(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(
             upload_service,
-            "preview_destination",
-            return_value={"path": outside, "exists": True},
+            "create_destination",
+            return_value={"path": outside},
         ):
             with self.assertRaisesRegex(ValueError, "outside the project data directory"):
                 await upload_service.upload_pdfs(

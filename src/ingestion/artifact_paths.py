@@ -11,11 +11,23 @@ from pathlib import Path
 SUPPORTED_ENGINES = {"rapidocr", "docling"}
 
 
-def get_document_staging_root(source_pdf: Path, document_id: str) -> Path:
-    """Return the document-level staging directory."""
+def get_document_staging_root(source_pdf, document_id, version_id=None):
     source_pdf = Path(source_pdf).resolve()
 
+    if version_id and version_id != "V001":
+        from src.config.paths import APP_ENV, DATA_DIR
+
+        if APP_ENV != "DEV":
+            raise PermissionError("Version-specific staging is DEV-only")
+        if not version_id.startswith("V") or not version_id[1:].isdigit():
+            raise ValueError(f"Invalid version ID: {version_id}")
+
+        data_root = Path(DATA_DIR).resolve()
+        source_pdf.relative_to(data_root)
+        return data_root / "staging" / document_id / version_id
+
     return source_pdf.parent.parent / "staging" / document_id
+
 
 
 def get_extraction_artifact_dir(

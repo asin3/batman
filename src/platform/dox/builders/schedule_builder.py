@@ -12,6 +12,7 @@ schedule.json
 
 import json
 from pathlib import Path
+from src.config.paths import DATA_DIR
 
 
 class ScheduleBuilder:
@@ -70,7 +71,7 @@ class ScheduleBuilder:
     def export(self, schedule):
 
         output = (
-            Path("data")
+            DATA_DIR
             / "Board"
             / "icse"
             / "class10"

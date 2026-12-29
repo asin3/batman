@@ -28,3 +28,25 @@ def create_destination(board, grade, subject, category, confirm=False):
         category,
         confirm=confirm,
     )
+
+
+# Configurable Education Type folder operations.
+from src.ingestion.folder_manager import (
+    preview_dynamic_target_folder,
+    create_dynamic_target_folder,
+)
+
+
+def preview_dynamic_destination(education_type, authority, academic_details, category):
+    return preview_dynamic_target_folder(
+        DATA_DIR, education_type, authority, academic_details, category
+    )
+
+
+def create_dynamic_destination(
+    education_type, authority, academic_details, category, confirm=False
+):
+    return create_dynamic_target_folder(
+        DATA_DIR, education_type, authority, academic_details,
+        category, confirm=confirm
+    )

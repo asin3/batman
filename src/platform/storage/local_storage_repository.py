@@ -2,13 +2,14 @@ import json
 from pathlib import Path
 
 from src.platform.storage.storage_repository import StorageRepository
+from src.config.paths import DATA_DIR
 
 
 class LocalStorageRepository(StorageRepository):
 
     def __init__(self):
 
-        self.data_root = Path(__file__).resolve().parents[3] / "data"
+        self.data_root = DATA_DIR
 
     # ---------------------------------------------------------
 
@@ -70,7 +71,7 @@ class LocalStorageRepository(StorageRepository):
 
     def __init__(self):
 
-        self.data_root = Path(__file__).resolve().parents[3] / "data"
+        self.data_root = DATA_DIR
 
     # ---------------------------------------------------------
 
@@ -121,7 +122,7 @@ class LocalStorageRepository(StorageRepository):
             return []
 
         return [item.name for item in folder_path.iterdir()]
-    
+
 
 ######################################
     ## TEST

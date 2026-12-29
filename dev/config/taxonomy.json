@@ -1,0 +1,86 @@
+{
+    "schema_version": 2,
+    "boards": {
+        "icse": {
+            "classes": [
+                "class10"
+            ],
+            "subjects": [
+                "physics",
+                "chemistry",
+                "biology",
+                "maths"
+            ]
+        }
+    },
+    "source_categories": [
+        "textbook",
+        "notes",
+        "pyq",
+        "question_bank",
+        "references",
+        "samplesolvedpapers"
+    ],
+    "education_types": {
+        "school": {
+            "label": "School",
+            "authority_label": "Board",
+            "hierarchy": [
+                "class",
+                "subject"
+            ],
+            "authorities": {
+                "icse": {
+                    "label": "ICSE",
+                    "classes": [
+                        "class10"
+                    ],
+                    "subjects": [
+                        "physics",
+                        "chemistry",
+                        "biology",
+                        "maths"
+                    ]
+                }
+            }
+        },
+        "undergraduate": {
+            "label": "Undergraduate",
+            "authority_label": "University",
+            "hierarchy": [
+                "course_stream",
+                "year_semester",
+                "subject"
+            ],
+            "authorities": {}
+        },
+        "postgraduate": {
+            "label": "Postgraduate",
+            "authority_label": "University",
+            "hierarchy": [
+                "course_stream",
+                "year_semester",
+                "subject"
+            ],
+            "authorities": {}
+        },
+        "professional": {
+            "label": "Professional",
+            "authority_label": "Certifying Body",
+            "hierarchy": [
+                "qualification",
+                "subject"
+            ],
+            "authorities": {}
+        },
+        "entrance_exams": {
+            "label": "Entrance Exams",
+            "authority_label": "Exam Authority",
+            "hierarchy": [
+                "exam",
+                "subject"
+            ],
+            "authorities": {}
+        }
+    }
+}

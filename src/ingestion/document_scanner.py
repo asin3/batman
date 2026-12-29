@@ -1,137 +1,149 @@
 """
-Batman Student — Document Scanner
+Batman Student — Configurable Academic Document Scanner.
 
-Purpose:
-Discover academic PDF documents and register them using the
-authoritative configurable taxonomy.
-
-Governed By:
-ADR-007 Knowledge Ingestion Lifecycle
-
-Reads:
-- data/Board/
-- data/document_registry.json
-- config/taxonomy.json
-
-Writes:
-- data/document_registry.json
-- metadata.json inside each valid source folder
-
-Safety:
-- Does not create or restructure folders.
-- Does not move or delete documents.
-- Does not register invalid taxonomy paths.
-- Preserves existing registry records.
+Supports five Education Types while preserving legacy Board records.
 """
 
 import json
 from pathlib import Path
 
+from src.config.paths import DATA_DIR
 from src.ingestion.taxonomy_loader import load_taxonomy
 
 
-# ---------------------------------------------------------
-# CONFIGURATION
-# ---------------------------------------------------------
-
-DATA_FOLDER = Path("data")
+DATA_FOLDER = DATA_DIR
 SOURCE_FOLDER_NAME = "source"
 
 IGNORE_FOLDERS = {
-    "archive",
-    "generated",
-    "staging",
-    "reports",
-    "output",
-    "__pycache__",
+    "archive", "generated", "staging", "reports",
+    "output", "__pycache__",
 }
 
-
-# ---------------------------------------------------------
-# TAXONOMY HELPERS
-# ---------------------------------------------------------
-
-def _is_operational_path(path_parts):
-    """Return True if any path component is operational."""
-
-    return any(
-        part.lower() in IGNORE_FOLDERS
-        for part in path_parts
-    )
+LEGACY_BOARD_ROOT = "Board"
 
 
-def _validate_source_folder(source_folder, board_root, taxonomy):
-    """
-    Validate the exact academic hierarchy:
+def _is_operational_path(parts):
+    return any(part.lower() in IGNORE_FOLDERS for part in parts)
 
-    Board/<board>/<class>/<subject>/<category>/source
-    """
 
-    relative_parts = source_folder.relative_to(board_root).parts
+def _normalise(value):
+    return value.lower()
 
-    if len(relative_parts) != 5:
-        print(f"[SKIP] Invalid hierarchy: {source_folder}")
-        return None
 
-    if relative_parts[-1].lower() != SOURCE_FOLDER_NAME:
+def _validate_source_folder(source_folder, data_root, taxonomy):
+    relative_parts = source_folder.relative_to(data_root).parts
+
+    if not relative_parts or relative_parts[-1].lower() != SOURCE_FOLDER_NAME:
         return None
 
     if _is_operational_path(relative_parts):
         return None
 
-    board, grade, subject, source_category, _ = relative_parts
-
-    board = board.lower()
-    grade = grade.lower()
-    subject = subject.lower()
-    source_category = source_category.lower()
-
-    boards = taxonomy["boards"]
-
-    if board not in boards:
-        print(f"[SKIP] Unknown Board '{board}': {source_folder}")
+    if len(relative_parts) < 5:
         return None
 
-    board_config = boards[board]
+    category = relative_parts[-2].lower()
 
-    if grade not in board_config["classes"]:
-        print(f"[SKIP] Unknown Class '{grade}': {source_folder}")
+    if category not in taxonomy["source_categories"]:
         return None
 
-    if subject not in board_config["subjects"]:
-        print(f"[SKIP] Unknown Subject '{subject}': {source_folder}")
+    # Legacy Board hierarchy:
+    # Board/<board>/<class>/<subject>/<category>/source
+    if relative_parts[0] == LEGACY_BOARD_ROOT:
+        if len(relative_parts) != 6:
+            return None
+
+        _, board, grade, subject, _, _ = relative_parts
+        board = _normalise(board)
+        grade = _normalise(grade)
+        subject = _normalise(subject)
+
+        board_config = taxonomy["boards"].get(board)
+        if not board_config:
+            return None
+
+        if grade not in board_config["classes"]:
+            return None
+
+        if subject not in board_config["subjects"]:
+            return None
+
+        return {
+            "board": board.upper(),
+            "grade": grade[5:] if grade.startswith("class") else grade,
+            "subject": subject.title(),
+            "source_type": category,
+            "education_type": "school",
+            "authority": board,
+            "academic_details": {
+                "class": grade,
+                "subject": subject,
+            },
+        }
+
+    # Configurable hierarchy:
+    # <education_type>/<authority>/<academic dimensions>/<category>/source
+    education_type = _normalise(relative_parts[0])
+    education = taxonomy["education_types"].get(education_type)
+
+    if education is None:
         return None
 
-    if source_category not in taxonomy["source_categories"]:
-        print(
-            f"[SKIP] Unknown Source Category "
-            f"'{source_category}': {source_folder}"
-        )
+    authority = _normalise(relative_parts[1])
+    authority_config = education["authorities"].get(authority)
+
+    if authority_config is None:
         return None
 
-    return {
-        "board": board.upper(),
-        "grade": (
-            grade[5:]
-            if grade.startswith("class")
-            else grade
-        ),
-        "subject": subject.title(),
-        "source_type": source_category,
+    hierarchy = education["hierarchy"]
+
+    if len(relative_parts) != len(hierarchy) + 4:
+        return None
+
+    selected_values = relative_parts[2:-2]
+
+    academic_details = {}
+
+    field_map = {
+        "class": "classes",
+        "subject": "subjects",
     }
 
+    for dimension, value in zip(hierarchy, selected_values):
+        value = _normalise(value)
+        config_field = field_map.get(dimension, dimension)
 
-# ---------------------------------------------------------
-# PDF DISCOVERY
-# ---------------------------------------------------------
+        if value not in authority_config[config_field]:
+            return None
+
+        academic_details[dimension] = value
+
+    result = {
+        "education_type": education_type,
+        "authority": authority,
+        "academic_details": academic_details,
+        "source_type": category,
+    }
+
+    # Preserve legacy-compatible fields for School records.
+    if education_type == "school":
+        result["board"] = authority.upper()
+
+        for dimension, value in academic_details.items():
+            if dimension == "class":
+                result["grade"] = (
+                    value[5:] if value.startswith("class") else value
+                )
+            elif dimension == "subject":
+                result["subject"] = value.title()
+
+    return result
+
 
 def _discover_pdfs(source_folder):
-    """Discover PDFs recursively, excluding operational directories."""
-
     pdf_files = []
 
     for path in sorted(source_folder.rglob("*")):
-
         if not path.is_file():
             continue
 
@@ -146,33 +158,14 @@ def _discover_pdfs(source_folder):
     return pdf_files
 
 
-# ---------------------------------------------------------
-# SCANNER SERVICE
-# ---------------------------------------------------------
-
 def scan_documents(data_folder=DATA_FOLDER, source_folder=None):
-    """
-    Scan valid academic PDF locations.
+    data_root = Path(data_folder).resolve()
+    registry_file = data_root / "document_registry.json"
 
-    Existing registry records remain unchanged.
-    New documents are registered as RAW.
-
-    Returns:
-        list: Complete document registry.
-    """
-
-    data_folder = Path(data_folder)
-    registry_file = data_folder / "document_registry.json"
-    board_root = data_folder / "Board"
-
-    # Load and validate taxonomy once.
     taxonomy = load_taxonomy()
 
-    # Load existing registry.
     if registry_file.exists():
-        registry = json.loads(
-            registry_file.read_text(encoding="utf-8")
-        )
+        registry = json.loads(registry_file.read_text(encoding="utf-8"))
     else:
         registry = []
 
@@ -180,126 +173,76 @@ def scan_documents(data_folder=DATA_FOLDER, source_folder=None):
     highest_id = 0
 
     for record in registry:
-
         registry_by_path[record["path"]] = record
 
         try:
-            document_number = int(
-                record["document_id"].replace("DOC", "")
-            )
-            highest_id = max(highest_id, document_number)
-
+            number = int(record["document_id"].replace("DOC", ""))
+            highest_id = max(highest_id, number)
         except (ValueError, TypeError, AttributeError):
-            pass
+            continue
 
     next_id = highest_id + 1
 
-    if not board_root.is_dir():
-        print(f"[WARNING] Board directory not found: {board_root}")
-        return registry
+    if source_folder is None:
+        source_folders = sorted(
+            path for path in data_root.rglob(SOURCE_FOLDER_NAME)
+            if path.is_dir()
+        )
+    else:
+        target = Path(source_folder).resolve()
+
+        if not target.is_relative_to(data_root):
+            raise ValueError(f"Target folder is outside data root: {target}")
+
+        if not target.is_dir():
+            raise ValueError(f"Target source folder does not exist: {target}")
+
+        if _validate_source_folder(target, data_root, taxonomy) is None:
+            raise ValueError(f"Invalid academic source folder: {target}")
+
+        source_folders = [target]
 
     registered_new = 0
     skipped_existing = 0
 
-    # Discover source directories globally by default.
-    # BLIC may optionally restrict scanning to one validated source folder.
-    if source_folder is None:
-        source_folders = sorted(
-            path
-            for path in board_root.rglob(SOURCE_FOLDER_NAME)
-            if path.is_dir()
-        )
-    else:
-        board_root_resolved = board_root.resolve()
-        target_source = Path(source_folder).resolve()
+    for folder in source_folders:
+        metadata = _validate_source_folder(folder, data_root, taxonomy)
 
-        if not target_source.is_relative_to(board_root_resolved):
-            raise ValueError(
-                f"Target source folder is outside Board/: {target_source}"
-            )
-
-        if not target_source.is_dir():
-            raise ValueError(
-                f"Target source folder does not exist: {target_source}"
-            )
-
-        target_metadata = _validate_source_folder(
-            target_source,
-            board_root_resolved,
-            taxonomy,
-        )
-
-        if target_metadata is None:
-            raise ValueError(
-                f"Invalid taxonomy source folder: {target_source}"
-            )
-
-        # Keep the path relative to data_folder for existing registry logic.
-        target_relative = target_source.relative_to(board_root_resolved)
-        source_folders = [board_root / target_relative]
-
-    for source_folder in source_folders:
-
-        relative_source = source_folder.relative_to(board_root)
-
-        if _is_operational_path(relative_source.parts):
-            continue
-
-        metadata_values = _validate_source_folder(
-            source_folder,
-            board_root,
-            taxonomy,
-        )
-
-        if metadata_values is None:
+        if metadata is None:
             continue
 
         folder_metadata = []
 
-        for pdf_file in _discover_pdfs(source_folder):
-
+        for pdf_file in _discover_pdfs(folder):
             relative_path = str(
-                pdf_file.relative_to(data_folder)
+                pdf_file.relative_to(data_root)
             ).replace("\\", "/")
 
-            # Existing records are preserved without modification.
             if relative_path in registry_by_path:
-
                 record = registry_by_path[relative_path]
                 skipped_existing += 1
-
             else:
-
                 record = {
                     "document_id": f"DOC{next_id:06d}",
                     "file": pdf_file.name,
                     "path": relative_path,
-                    "board": metadata_values["board"],
-                    "grade": metadata_values["grade"],
-                    "subject": metadata_values["subject"],
-                    "source_type": metadata_values["source_type"],
+                    **metadata,
                     "status": "RAW",
                 }
 
                 registry.append(record)
                 registry_by_path[relative_path] = record
-
                 next_id += 1
                 registered_new += 1
 
             folder_metadata.append(record)
 
-        # Preserve existing scanner behaviour:
-        # metadata.json reflects PDFs discovered in this source folder.
-        metadata_file = source_folder / "metadata.json"
-
-        metadata_file.write_text(
+        (folder / "metadata.json").write_text(
             json.dumps(folder_metadata, indent=4),
             encoding="utf-8",
         )
 
-    # Preserve existing registry sorting behaviour.
-    registry.sort(key=lambda x: x["document_id"])
+    registry.sort(key=lambda item: item["document_id"])
 
     registry_file.write_text(
         json.dumps(registry, indent=4),
@@ -312,12 +255,7 @@ def scan_documents(data_folder=DATA_FOLDER, source_folder=None):
     return registry
 
 
-# ---------------------------------------------------------
-# STANDALONE EXECUTION
-# ---------------------------------------------------------
-
 def main():
-
     registry = scan_documents()
 
     print()

@@ -11,6 +11,7 @@ Exports the generic Document model to JSON.
 
 import json
 from pathlib import Path
+from src.config.paths import DATA_DIR
 from dataclasses import asdict
 
 
@@ -19,7 +20,7 @@ class DocumentExporter:
     def export(self, document):
 
         output_path = (
-            Path("data")
+            DATA_DIR
             / "Board"
             / "icse"
             / "class10"

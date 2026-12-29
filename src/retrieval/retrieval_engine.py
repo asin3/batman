@@ -28,15 +28,15 @@ if str(PROJECT_ROOT) not in sys.path:
 
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.config.settings import EMBEDDING_MODEL
+from src.config.paths import DATA_DIR
 
-MODEL_NAME = "all-MiniLM-L6-v2"
+
 
 
 DOCUMENT_FOLDER = (
 
-    PROJECT_ROOT
-
-    / "data"
+    DATA_DIR
 
     / "Board"
 
@@ -57,7 +57,7 @@ DOCUMENT_FOLDER = (
 
 model = SentenceTransformer(
 
-    MODEL_NAME
+    EMBEDDING_MODEL
 
 )
 

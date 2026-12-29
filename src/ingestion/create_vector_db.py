@@ -18,7 +18,8 @@ from pathlib import Path
 import chromadb
 from sentence_transformers import SentenceTransformer
 
-from src.config.paths import VECTOR_DB_DIR
+from src.config.paths import DATA_DIR, ENV_ROOT, VECTOR_DB_DIR
+from src.config.settings import EMBEDDING_MODEL
 from src.ingestion.artifact_paths import (
     get_document_staging_root,
     get_chunks_path,
@@ -26,19 +27,24 @@ from src.ingestion.artifact_paths import (
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-REGISTRY_FILE = PROJECT_ROOT / "data" / "document_registry.json"
+REGISTRY_FILE = DATA_DIR / "document_registry.json"
 
 VECTOR_DB = Path(
     os.getenv("BATMAN_VECTOR_DB_DIR", str(VECTOR_DB_DIR))
-)
+).resolve()
+
+try:
+    VECTOR_DB.relative_to(ENV_ROOT.resolve())
+except ValueError:
+    raise ValueError(
+        f"BATMAN_VECTOR_DB_DIR must remain inside the selected "
+        f"environment root: {ENV_ROOT}"
+    )
 
 COLLECTION_NAME = os.getenv(
     "BATMAN_VECTOR_COLLECTION", "icse_class10"
 )
 
-EMBEDDING_MODEL_NAME = os.getenv(
-    "BATMAN_EMBEDDING_MODEL", "all-MiniLM-L6-v2"
-)
 
 INCLUDE_INDEXED = (
     os.getenv("BATMAN_INCLUDE_INDEXED", "false").lower() == "true"
@@ -100,7 +106,7 @@ def persist_indexed_status(registry, document):
 
 def resolve_chunks_file(document):
     """Resolve chunks.json using the document's registered engine."""
-    source_pdf = PROJECT_ROOT / "data" / document["path"]
+    source_pdf = DATA_DIR / document["path"]
 
     processing = document.get("processing") or {}
     engine = processing.get("engine")
@@ -111,6 +117,17 @@ def resolve_chunks_file(document):
         )
 
     engine = engine.lower().strip()
+
+    version_id = document.get("version_id")
+
+    if version_id and version_id != "V001":
+        from src.ingestion.version_artifact_paths import get_version_chunks_path
+        return get_version_chunks_path(
+            source_pdf,
+            document["document_id"],
+            version_id,
+            engine,
+        )
 
     staging_root = get_document_staging_root(
         source_pdf,
@@ -127,6 +144,10 @@ def make_chunk_metadata(document, chunk, index):
         "chunk_id": str(chunk.get("id") or index),
         "chunk_index": index,
     }
+
+    version_id = document.get("version_id")
+    if version_id and version_id != "V001":
+        metadata["version_id"] = version_id
 
     fields = (
         "subject",
@@ -199,10 +220,17 @@ def index_document(document, collection, model, progress_callback=None):
             )
 
     # Use stable source chunk IDs where available.
-    ids = [
-        f"{document_id}_{chunk.get('id') or index}"
-        for index, chunk in enumerate(chunks)
-    ]
+    version_id = document.get("version_id")
+    if version_id and version_id != "V001":
+        ids = [
+            f"{document_id}_{version_id}_{chunk.get('id') or index}"
+            for index, chunk in enumerate(chunks)
+        ]
+    else:
+        ids = [
+            f"{document_id}_{chunk.get('id') or index}"
+            for index, chunk in enumerate(chunks)
+        ]
 
     if len(ids) != len(set(ids)):
         raise ValueError(f"{document_id}: duplicate chunk IDs")
@@ -241,31 +269,96 @@ def index_document(document, collection, model, progress_callback=None):
         metadatas=metadatas,
     )
 
-    # Verify all expected IDs and their stored content.
+    # Verify expected IDs, content and version metadata by ID.
     result = collection.get(
         ids=ids,
         include=["documents", "metadatas"],
     )
 
     stored_ids = result.get("ids") or []
-    stored_documents = result.get("documents") or []
-
     if set(stored_ids) != set(ids):
         raise RuntimeError(
             f"{document_id}: indexed ID verification failed"
         )
 
-    if len(stored_documents) != len(chunks):
+    stored_documents = result.get("documents") or []
+    stored_metadatas = result.get("metadatas") or []
+    if len(stored_documents) != len(ids) or len(stored_metadatas) != len(ids):
         raise RuntimeError(
-            f"{document_id}: indexed document count mismatch"
+            f"{document_id}: indexed document/metadata count mismatch"
         )
 
-    stored_by_id = dict(zip(stored_ids, stored_documents))
-    expected_by_id = dict(zip(ids, contents))
+    stored_by_id = {
+        item_id: (content, metadata or {})
+        for item_id, content, metadata
+        in zip(stored_ids, stored_documents, stored_metadatas)
+    }
 
-    if stored_by_id != expected_by_id:
+    for item_id, expected_content, expected_metadata in zip(ids, contents, metadatas):
+        stored = stored_by_id.get(item_id)
+        if stored is None or stored[0] != expected_content:
+            raise RuntimeError(
+                f"{document_id}: indexed content verification failed for {item_id}"
+            )
+        actual_metadata = stored[1]
+        for field in ("document_id", "version_id"):
+            expected_value = expected_metadata.get(field)
+            actual_value = actual_metadata.get(field)
+            if actual_value != expected_value:
+                raise RuntimeError(
+                    f"{document_id}: {field} metadata mismatch for {item_id}"
+                )
+
+    # Remove obsolete chunks for this exact document version only.
+    all_document_records = collection.get(
+        where={"document_id": document_id},
+        include=["metadatas"],
+    )
+    all_ids = all_document_records.get("ids") or []
+    all_metadata = all_document_records.get("metadatas") or []
+
+    version_id = document.get("version_id")
+    if version_id and version_id != "V001":
+        same_version = [
+            item_id
+            for item_id, metadata in zip(all_ids, all_metadata)
+            if (metadata or {}).get("version_id") == version_id
+        ]
+    else:
+        same_version = [
+            item_id
+            for item_id, metadata in zip(all_ids, all_metadata)
+            if (metadata or {}).get("version_id") in (None, "V001")
+        ]
+
+    stale_ids = sorted(set(same_version) - set(ids))
+    if stale_ids:
+        collection.delete(ids=stale_ids)
+
+    # Confirm the version now contains exactly the expected chunk IDs.
+    final_records = collection.get(
+        where={"document_id": document_id},
+        include=["metadatas"],
+    )
+    final_ids = final_records.get("ids") or []
+    final_metadata = final_records.get("metadatas") or []
+
+    if version_id and version_id != "V001":
+        final_version_ids = {
+            item_id
+            for item_id, metadata in zip(final_ids, final_metadata)
+            if (metadata or {}).get("version_id") == version_id
+        }
+    else:
+        final_version_ids = {
+            item_id
+            for item_id, metadata in zip(final_ids, final_metadata)
+            if (metadata or {}).get("version_id") in (None, "V001")
+        }
+
+    if final_version_ids != set(ids):
         raise RuntimeError(
-            f"{document_id}: indexed content verification failed"
+            f"{document_id}: stale-version chunk cleanup verification failed"
         )
 
     if progress_callback:
@@ -279,43 +372,43 @@ def index_document(document, collection, model, progress_callback=None):
     return len(chunks)
 
 
-def _index_selected_documents(registry, eligible_documents, progress_callback=None):
-    """Index the supplied registry documents and return an execution summary."""
+def _index_selected_documents(
+    registry,
+    eligible_documents,
+    progress_callback=None,
+    persist_lifecycle=True,
+):
+    """Index documents, optionally without changing registry lifecycle."""
     summary = {
         "documents_indexed": 0,
         "chunks_indexed": 0,
         "failed": [],
         "skipped": [],
     }
-
     if not eligible_documents:
         print("[INFO] No eligible documents for indexing.")
         return summary
 
     print("Loading embedding model...")
-    model = SentenceTransformer(EMBEDDING_MODEL_NAME)
-
+    model = SentenceTransformer(EMBEDDING_MODEL)
     client = chromadb.PersistentClient(path=str(VECTOR_DB))
     collection = client.get_or_create_collection(name=COLLECTION_NAME)
 
     for document in eligible_documents:
         document_id = document["document_id"]
-        print(f"\n[PROCESSING] {document_id}")
-
+        print(f"\\n[PROCESSING] {document_id}")
         try:
-            indexed_chunks = index_document(document, collection, model, progress_callback)
-
+            indexed_chunks = index_document(
+                document, collection, model, progress_callback
+            )
             if not indexed_chunks:
                 summary["skipped"].append(document_id)
                 continue
-
-            # Update lifecycle only after successful ChromaDB verification.
-            persist_indexed_status(registry, document)
-
+            if persist_lifecycle:
+                persist_indexed_status(registry, document)
             summary["documents_indexed"] += 1
             summary["chunks_indexed"] += indexed_chunks
             print(f"[INDEXED] {document_id}")
-
         except Exception as error:
             if progress_callback:
                 progress_callback({
@@ -330,85 +423,84 @@ def _index_selected_documents(registry, eligible_documents, progress_callback=No
             })
             print(f"[FAILED] {document_id}: {error}")
             print("Lifecycle status left unchanged.")
-            continue
-
-    print("\n" + "=" * 55)
-    print("INDEXING SUMMARY")
-    print("=" * 55)
-    print(f"Documents indexed : {summary['documents_indexed']}")
-    print(f"Chunks indexed    : {summary['chunks_indexed']}")
-    print(f"Failed documents  : {len(summary['failed'])}")
-    print(f"Skipped documents : {len(summary['skipped'])}")
-    print(f"Collection        : {COLLECTION_NAME}")
-    print(f"Vector DB         : {VECTOR_DB}")
-    print("=" * 55)
-
     return summary
 
 
-def index_documents(document_ids, progress_callback=None):
-    """
-    Index only the supplied document IDs whose current lifecycle status is
-    EXTRACTED. The registry is reloaded so the runner cannot pass stale status.
-    """
+def index_documents(
+    document_ids,
+    progress_callback=None,
+    document_overrides=None,
+):
+    """Index registered documents or isolated replacement candidates."""
     if isinstance(document_ids, (str, bytes)):
         raise TypeError("document_ids must be an iterable of document ID strings")
 
     requested_ids = list(document_ids)
-
-    if any(not isinstance(document_id, str) or not document_id.strip()
-           for document_id in requested_ids):
+    if any(not isinstance(x, str) or not x.strip() for x in requested_ids):
         raise ValueError("Every document ID must be a non-empty string")
-
     if len(requested_ids) != len(set(requested_ids)):
         raise ValueError("Duplicate document IDs were supplied")
 
     registry = load_registry()
-
     if not isinstance(registry, list):
         raise ValueError("Document registry must contain a list")
 
-    registry_matches = {}
+    overrides = {}
+    for document in document_overrides or []:
+        doc_id = document.get("document_id")
+        version_id = document.get("version_id")
+        if not doc_id or doc_id in overrides:
+            raise ValueError("Invalid or duplicate override document ID")
+        if not version_id or version_id == "V001":
+            raise ValueError("Override must identify a replacement version")
+        if doc_id not in requested_ids:
+            raise ValueError(f"Override was not requested: {doc_id}")
+        if document.get("version_status") != "EXTRACTED":
+            raise ValueError(f"{doc_id}/{version_id}: candidate is not EXTRACTED")
+        overrides[doc_id] = document
+
+    matches = {}
     for document in registry:
-        document_id = document.get("document_id")
-        if document_id in requested_ids:
-            registry_matches.setdefault(document_id, []).append(document)
+        doc_id = document.get("document_id")
+        if doc_id in requested_ids:
+            matches.setdefault(doc_id, []).append(document)
 
-    missing_ids = [
-        document_id for document_id in requested_ids
-        if document_id not in registry_matches
-    ]
-    duplicate_registry_ids = [
-        document_id for document_id, matches in registry_matches.items()
-        if len(matches) != 1
-    ]
-
-    if missing_ids:
-        raise ValueError(f"Document IDs not found in registry: {missing_ids}")
-
-    if duplicate_registry_ids:
-        raise ValueError(
-            f"Document IDs are not unique in registry: {duplicate_registry_ids}"
-        )
-
-    eligible_documents = []
+    eligible = []
     skipped = []
-
-    for document_id in requested_ids:
-        document = registry_matches[document_id][0]
-        if document.get("status") == "EXTRACTED":
-            eligible_documents.append(document)
+    for doc_id in requested_ids:
+        if doc_id in overrides:
+            eligible.append(overrides[doc_id])
+            continue
+        found = matches.get(doc_id, [])
+        if len(found) != 1:
+            raise ValueError(
+                f"{doc_id}: expected one registry record; found {len(found)}"
+            )
+        if found[0].get("status") == "EXTRACTED":
+            eligible.append(found[0])
         else:
-            skipped.append(document_id)
+            skipped.append(doc_id)
             if progress_callback:
                 progress_callback({
                     "stage": "indexing",
                     "status": "document_skipped",
-                    "document_id": document_id,
+                    "document_id": doc_id,
                     "reason": "Document is not EXTRACTED",
                 })
 
-    summary = _index_selected_documents(registry, eligible_documents, progress_callback)
+    normal = [d for d in eligible if not d.get("version_id")]
+    candidates = [d for d in eligible if d.get("version_id")]
+
+    summary = _index_selected_documents(registry, normal, progress_callback)
+    candidate_summary = _index_selected_documents(
+        registry, candidates, progress_callback, persist_lifecycle=False
+    )
+
+    for key in ("documents_indexed", "chunks_indexed"):
+        summary[key] += candidate_summary[key]
+    for key in ("failed", "skipped"):
+        summary[key].extend(candidate_summary[key])
+
     summary["skipped"] = skipped + summary["skipped"]
     return summary
 

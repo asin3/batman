@@ -4,6 +4,7 @@
 
 import json
 from pathlib import Path
+from src.config.paths import STORAGE_CONFIG_FILE
 
 from src.platform.storage.local_storage_repository import (
     LocalStorageRepository,
@@ -19,11 +20,12 @@ from src.platform.storage.supabase_storage_repository import (
 
 def load_storage_config():
 
-    config_path = (
-        Path(__file__).resolve().parents[2]
-        / "config"
-        / "storage.json"
-    )
+    config_path = STORAGE_CONFIG_FILE
+
+    if not config_path.is_file():
+        raise FileNotFoundError(
+            f"Storage configuration missing for selected environment: {config_path}"
+        )
 
     with open(config_path, "r", encoding="utf-8") as file:
 

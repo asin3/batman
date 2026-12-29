@@ -12,6 +12,7 @@ progress.json
 
 import json
 from pathlib import Path
+from src.config.paths import DATA_DIR
 
 
 class ProgressBuilder:
@@ -123,7 +124,7 @@ class ProgressBuilder:
     def export(self, progress):
 
         output = (
-            Path("data")
+            DATA_DIR
             / "Board"
             / "icse"
             / "class10"

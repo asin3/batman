@@ -18,6 +18,7 @@ from src.platform.services.student_repository import (
 
 import json
 from pathlib import Path
+from src.config.paths import DATA_DIR
 
 # ---------------------------------------------------------
 # USER MODEL
@@ -97,7 +98,7 @@ def authorize(user: User) -> tuple[bool, str]:
 
 def approve_user(user_id: str) -> User:
 
-    profile_path = Path("data/users") / user_id / "profile.json"
+    profile_path = DATA_DIR / "users" / user_id / "profile.json"
 
     with open(profile_path, "r") as file:
 

@@ -10,6 +10,7 @@
     <header class="app-header">
         <h1>BLIC</h1>
         <p>Batman Local Ingestion Console</p>
+        <span id="environment-stamp" class="environment-stamp">...</span>
         <span id="connection-status">Connecting...</span>
     </header>
 
@@ -29,14 +30,30 @@
             <div id="pending-documents-content"></div>
         </section>
 
+        <section id="document-library" class="panel">
+            <h2>Document Library</h2>
+            <p>All registered documents and their version history.</p>
+            <div id="document-library-content">
+                <p>Loading document library...</p>
+            </div>
+        </section>
         <section id="ram-baan" class="panel">
             <h2>4. Ram Baan Execution</h2>
             <div id="ram-baan-content"></div>
+            <div id="ram-baan-live-status" class="ram-baan-live-status">
+                <div><strong>Execution:</strong> <span id="ram-baan-state">Waiting</span></div>
+                <div><strong>Document:</strong> <span id="ram-baan-document">—</span></div>
+                <div><strong>Page:</strong> <span id="ram-baan-page">—</span></div>
+                <div><strong>Elapsed:</strong> <span id="ram-baan-elapsed">—</span></div>
+                <div class="progress-track"><div id="ram-baan-page-fill" class="progress-fill"></div></div>
+                <div id="ram-baan-recovery" class="status-message">Checkpoint information will appear when supplied by the pipeline.</div>
+            </div>
         </section>
 
         <section id="pipeline-progress" class="panel">
             <h2>5. Pipeline Progress</h2>
             <div id="pipeline-progress-content"></div>
+
         </section>
     </main>
 
